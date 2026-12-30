@@ -47,12 +47,14 @@ const borraS=id=>fb.deleteDoc(fb.doc(fb.db,'buzones',codS,'msj',id)).catch(()=>{
 /* hora de llegada al buzón: los avisos sin fecha se anotan el día en que llegaron, aunque la app se abra después */
 async function llegada(id){try{const r=await fetch(`${urlB(codS)}/${id}`,{headers:{authorization:'Bearer '+await fb.auth.currentUser.getIdToken()}});return Date.parse((await r.json()).createTime)||0}catch{return 0}}
 const PROMO=/\d ?%|descuento|\bdto\b|cup[oó]n|\bgana\b|gratis|aprovecha|oferta|promo|\bhasta (?:de )?\$|desde \$|cr[eé]ditos? de|\bpide\b|env[ií]o/i,HECHO=/aprobad|exitos|realiza(?:da|do|ste)|hiciste|compraste|pagaste|retiraste|transferiste|enviaste|recibiste|\bse hizo\b|\bpor valor\b|procesad/i;
+/* tarjeta de crédito: lo corrigió la persona antes, lo dice el aviso, o es una app cuyas compras suelen ser a crédito */
+function deTarjeta(u){const tf=(u.match(/(?:terminad[ao] en|\*+|tarjeta(?: de cr[eé]dito| d[eé]bito)?(?: no\.?)?) ?(\d{4})\b/i)||[])[1],g=tf&&S.a.tarj?.[tf],tc=g?g==='c':/d[eé]bito|t\.? ?deb/i.test(u)?false:/cr[eé]dito|t\.? ?cred/i.test(u)||/^(nu|nubank|rappi\w*)\b[^:]*:/i.test(u);return{...(tc?{tc:1}:{}),...(tf?{tf}:{})}}
 function leeSMS(t,doc='',ms=0){ /* [movimientos, se entendió] */
-  const u=t.replace(/\s+/g,' ').trim(),id='s'+huella(sinT(u)+(/\d:\d\d/.test(u)?'':doc)),a=leeAlertas(u);if(a.l.length)return[a.l.map((x,i)=>({...x,id:id+(i||'')})),true];
+  const u=t.replace(/\s+/g,' ').trim(),id='s'+huella(sinT(u)+(/\d:\d\d/.test(u)?'':doc)),a=leeAlertas(u);if(a.l.length)return[a.l.map((x,i)=>({...x,id:id+(i||''),...(x.q==='compra'?deTarjeta(u):{})})),true];
   const v=u.match(new RegExp('(?:\\$|COP|USD)\\s?'+VAL,'i'));if(!v)return[[],!a.mal];
   if(/rechazad|declinad|no fue exitos|c[oó]digo (?:es|de|para)|clave (?:es|din[aá]mica)|cupo aprobado/i.test(u)||PROMO.test(u)&&!HECHO.test(u))return[[],true];
   const m=u.match(/(\d\d)\/(\d\d)\/(\d{4}|\d\d)/),d=(m&&fechaT(m[0]))||iso(ms?new Date(ms):hoy()),e=(u.match(/ (?:en|a|de) ([A-ZÁÉÍÓÚÑ0-9][^,$]{2,40}?)(?= con | el | por | fue | ha | desde | a las |[,]|\.(?: |$)|$)/)||[])[1],b={id,ms:ms||+pd(d),d,a:plata(v[1])};
-  if(HECHO.test(u)&&e&&/compr/i.test(u))return[[{...b,q:'compra',n:e}],true];
+  if(HECHO.test(u)&&e&&/compr/i.test(u))return[[{...b,q:'compra',n:e,...deTarjeta(u)}],true];
   if(/recibi|abono|consign/i.test(u))return[[{...b,q:'recibe',n:e?'Recibido de '+e:'Dinero recibido'}],true];
   if(/retir/i.test(u))return[[{...b,q:'retiro',n:e?'Retiro en '+e:'Retiro'}],true];
   if(/transfer|envia/i.test(u))return[[{...b,q:'transf',n:e?'Transferencia a '+e:'Transferencia'}],true];
