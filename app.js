@@ -218,7 +218,9 @@ let tT;function toast(t,fn,b='Deshacer'){const e=$('toast');e.innerHTML=`<span><
 
 /* ---------- movimientos y plan ---------- */
 const dm=d=>'mov-'+d.slice(0,7);
-const MV=m=>({d:m.d,a:m.a,k:m.k,c:m.c,t:m.t||null,n:m.n||'',p:m.p||null,tc:m.tc?1:0,...(m.tf?{tf:m.tf}:{}),...(m.g?{g:m.g}:{})});
+const MV=m=>({d:m.d,a:m.a,k:m.k,c:m.c,t:m.t||null,n:m.n||'',p:m.p||null,tc:m.tc?1:0,...(m.tf?{tf:m.tf}:{}),...(m.g?{g:m.g}:{}),...(m.ed?{ed:1}:{})});
+/* el mismo comercio, aunque cambie el número de la sucursal */
+const mismo=(a,b)=>{const f=s=>/^(transferencia|qr) /i.test(s||'')?sinT(s):sinT(s).replace(/\b\d+\b/g,'').replace(/ +/g,' ').trim();a=f(a);return a.length>2&&a===f(b)};
 function ponM(id,m,viejo){if(viejo&&dm(viejo.d)!==dm(m.d))put(dm(viejo.d),{m:{[id]:null}},true);put(dm(m.d),{m:{[id]:MV(m)}})}
 function quitaM(m){put(dm(m.d),{m:{[m.id]:null}})}
 const tipoDe=(c,a)=>{const x=S.cats[c]||['','variable'];return x[2]&&a>0&&a<=num(S.a.tope)?'hormiga':x[1]};
@@ -336,8 +338,8 @@ function incorpora(msgs,desde,yo){ /* devuelve los parches por documento, sin to
     else if(k0==='gasto'){
       const o=x.q==='transf'?[]:casaPago(x,usados);
       if(o.length){let r=x.a;o.forEach((q,i)=>{const p=q.it.id+'|'+q.p,a=i===o.length-1?Math.round(r*100)/100:q.it.a;r-=a;usados.add(p);pon(x.id+(i?'-'+i:''),{...b,a,c:q.it.c,t:q.it.t||'fijo',n:q.it.n,p})});nuevos++;continue}
-      const h=S.mov.find(m=>!m.p&&sinT(m.n)===sinT(x.n));
-      if(h&&h.k!=='gasto'){b.k=b.c=h.k}else{b.c=h&&S.cats[h.c]?h.c:x.q==='transf'?'transf':catDe(x.n);b.t=x.q==='pago'&&b.c==='salud'?'fijo':x.id[0]==='i'&&b.c==='varios'&&x.a>num(S.a.tope)*3?'variable':tipoDe(b.c,x.a)}
+      const ig=S.mov.filter(m=>!m.p&&mismo(m.n,x.n)),h=ig.find(m=>m.ed)||ig[0]; /* primero lo que la persona corrigió */
+      if(h&&h.k!=='gasto'){b.k=b.c=h.k}else if(h?.ed&&S.cats[h.c]){b.c=h.c;b.t=h.t}else{b.c=h&&S.cats[h.c]?h.c:x.q==='transf'?'transf':catDe(x.n);b.t=x.q==='pago'&&b.c==='salud'?'fijo':'is'.includes(x.id[0])&&b.c==='varios'&&x.a>num(S.a.tope)*3?'variable':tipoDe(b.c,x.a)}
     }else if(x.q==='recibe'){const h=S.mov.find(m=>sinT(m.n)===sinT(x.n)&&m.k==='ingreso');if(h)b.k=b.c='ingreso'}
     if(x.tc&&b.k==='gasto')b.tc=1;if(x.tf)b.tf=x.tf;
     if(b.p)usados.add(b.p);pon(x.id,b);nuevos++;
@@ -396,7 +398,8 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.sim)put('ajustes',{sim:{[t.dataset.sim]:t.type==='checkbox'?(t.checked?100:0):+t.value}});
   if(t.id==='arch'&&t.files[0])t.files[0].text().then(carga)});
 const F={
-  mov:()=>{const a=lee(val('m-a'));if(!a){$('m-a').focus();return}const k=val('m-k'),o=S.mov.find(m=>m.id===abierto.id),id=o?.id||uid(),m={d:val('m-d'),a,k,c:k==='gasto'?val('m-c'):k,t:k==='gasto'?val('m-t'):null,n:val('m-n').trim(),p:o?.k===k?o.p:null,g:o?.g,tf:o?.tf,tc:k==='gasto'&&$('m-tc')?.checked?1:0};if(o?.tf&&k==='gasto'&&!!o.tc!==!!m.tc)put('ajustes',{tarj:{[o.tf]:m.tc?'c':'d'}},true);cierra();ponM(id,m,o);if(!o)toast(k==='gasto'?`${nom(m.c)}: ${$$(a)}`:'Registrado.',()=>quitaM({...m,id}))},
+  mov:()=>{const a=lee(val('m-a'));if(!a){$('m-a').focus();return}const k=val('m-k'),o=S.mov.find(m=>m.id===abierto.id),id=o?.id||uid(),m={d:val('m-d'),a,k,c:k==='gasto'?val('m-c'):k,t:k==='gasto'?val('m-t'):null,n:val('m-n').trim(),p:o?.k===k?o.p:null,g:o?.g,tf:o?.tf,tc:k==='gasto'&&$('m-tc')?.checked?1:0},cam=o&&k==='gasto'&&!o.p&&(o.c!==m.c||o.t!==m.t||o.k!==k);if(cam||o?.ed||!o&&tocoT)m.ed=1;if(o?.tf&&k==='gasto'&&!!o.tc!==!!m.tc)put('ajustes',{tarj:{[o.tf]:m.tc?'c':'d'}},true);cierra();ponM(id,m,o);if(!o)toast(k==='gasto'?`${nom(m.c)}: ${$$(a)}`:'Registrado.',()=>quitaM({...m,id}));
+    if(cam&&m.n){const ot=S.mov.filter(x=>x.id!==id&&!x.p&&x.k==='gasto'&&mismo(x.n,m.n)&&(x.c!==m.c||x.t!==m.t));toast('Listo. Las próximas de '+m.n.slice(0,30)+' quedarán igual.',ot.length?()=>{const g={};for(const x of ot)(g[dm(x.d)]??={m:{}}).m[x.id]={c:m.c,t:m.t};for(const[n,p]of Object.entries(g))put(n,p,true);pinta();toast('Cambiadas: '+ot.length+'.')}:null,'Cambiar también las anteriores ('+ot.length+')')}},
   item:()=>{const a=lee(val('i-a'));if(!a){$('i-a').focus();return}const id=abierto.id||uid(),k=val('i-k'),c=k==='ingreso'?'ingreso':val('i-c'),ev=+val('i-ev');let de=val('i-de');const old=S.items.find(i=>i.id===id);
     const s=S.n>1?(val('i-s')==='all'?'all':+val('i-s')):0,day=k==='pago'?+val('i-day')||0:0;
     if(s!=='all'&&S.n>1&&+de.slice(-1)!==s+1&&(!old||!ev))de=mueve(de,1);
