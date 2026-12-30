@@ -1,6 +1,6 @@
 # Cuentas claras
 
-App web para controlar gastos por quincena o por mes. Funciona en el celular y en el PC, sin registro y sin servidor propio.
+App web para controlar gastos por quincena o por mes. Funciona en el celular y en el PC, sin registro. Con una cuenta opcional de Google, los datos se sincronizan entre equipos.
 
 ## Qué hace
 
@@ -13,8 +13,10 @@ App web para controlar gastos por quincena o por mes. Funciona en el celular y e
 
 ## Privacidad
 
-- Los datos se guardan en el almacenamiento local del navegador. No hay servidor ni analítica.
-- Para pasar los datos a otro equipo se descarga una copia y se carga allá. No hay sincronización automática.
+- Sin cuenta, los datos se guardan solo en el navegador. No hay analítica.
+- Con cuenta, se guardan en Firebase (Google). Las reglas de `nube/reglas.rules` impiden que un usuario vea los datos de otro. Quien administra el proyecto de Firebase tiene acceso técnico a la base de datos.
+- Los SMS del banco que reenvía el celular se convierten en movimientos y luego se borran del buzón.
+- Cada persona puede eliminar su cuenta y sus datos en Ajustes.
 - La clave de IA se guarda sin cifrar en el navegador de cada persona, no se incluye en las copias y solo se envía al proveedor elegido.
 - A la IA se le envía un resumen con categorías y totales. Los nombres de comercios y pagos solo se incluyen si la persona lo marca. La app muestra el contenido exacto antes de enviar.
 
@@ -26,6 +28,8 @@ App web para controlar gastos por quincena o por mes. Funciona en el celular y e
 | `app.js` | Datos, periodos, plan, vistas y formularios |
 | `importar.js` | Lectura de tablas del banco y alertas |
 | `analisis.js` | Hallazgos, conexión con las IA y resumen que se envía |
+| `config.js`, `cuenta.js` | Proyecto de Firebase, cuenta, sincronización y lectura de SMS |
+| `nube/` | SDK de Firebase empaquetado, su fuente y las reglas de Firestore |
 | `inicio.js`, `sw.js`, `manifest.webmanifest` | Arranque, uso sin conexión e instalación |
 
 No requiere compilación ni dependencias. Para probarla en el equipo: `python3 -m http.server` y abrir `http://localhost:8000`.

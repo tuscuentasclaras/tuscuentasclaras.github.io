@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{base}/documents {
+    // Cada persona solo lee y escribe lo suyo.
+    match /usuarios/{uid}/docs/{id} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && id.matches('ajustes|plan|mov-[0-9]{4}-[0-9]{2}');
+    }
+    // Buzón de SMS: el celular escribe con un código secreto; solo el dueño lee y borra.
+    match /buzones/{codigo} {
+      function esDuenio() {
+        return request.auth != null
+          && get(/databases/$(base)/documents/buzones/$(codigo)).data.uid == request.auth.uid;
+      }
+      allow get, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null && codigo.matches('[a-f0-9]{48}')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+      match /msj/{id} {
+        allow read, delete: if esDuenio();
+        allow create: if exists(/databases/$(base)/documents/buzones/$(codigo))
+          && request.resource.data.keys().hasOnly(['t'])
+          && request.resource.data.t is string
+          && request.resource.data.t.size() < 1200;
+      }
+    }
+  }
+}

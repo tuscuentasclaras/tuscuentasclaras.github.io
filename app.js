@@ -39,10 +39,12 @@ const espera=ms=>new Promise(r=>setTimeout(r,ms));
 function put(n,parche,sinPintar){
   docs[n]=merge(docs[n]||{},copia(parche));
   if(modo==='local')guardaL();
+  if(modo==='nube')subeN(n,parche);
   if(!sinPintar)pinta();
 }
 function reemplaza(nuevo){
-  docs=nuevo;
+  const viejos=Object.keys(docs);docs=nuevo;
+  if(modo==='nube')reemplazaN(nuevo,viejos).catch(()=>{});
   if(modo==='local')Object.keys(nuevo).length?guardaL():localStorage.removeItem(LS);
   per=mesM=mesP=null;pinta();
 }
@@ -176,14 +178,14 @@ const radios=(n,o,v)=>`<div class="opt" role="radiogroup">${o.map(([k,t])=>`<lab
 V['mis-ajustes']=()=>{
   const a=S.a;return`<h1 style="margin-bottom:16px">Ajustes</h1><div class="grid g11" style="margin:0"><section class="card"><h2>Cómo te pagan</h2><form data-f="aj" class="fields"><label>Moneda<select id="aj-mon">${opM(a.mon)}</select></label><div><label>Frecuencia</label>${radios('aj-fr',[[2,'Cada quincena'],[1,'Cada mes']],S.n)}</div><div class="two"><label>${S.n>1?'Primer pago':'Día de pago'}<select id="aj-d1">${opD(a.dias[0])}</select></label>${S.n>1?`<label>Segundo pago<select id="aj-d2">${opD(a.dias[1])}</select></label>`:''}</div><label>Una compra pequeña es hormiga hasta<input id="aj-tope" inputmode="decimal" data-din value="${h(esc(num(a.tope)))}"></label><button class="pri">Guardar ajustes</button></form></section>
   <section class="card"><h2>Tus categorías</h2><p class="sm mut">Ya hay ${Object.keys(CAT).length} incluidas. Agrega las que te falten.</p><form data-f="cat" class="fields"><label>Nombre<input id="cat-n" maxlength="40" required></label><div><label>Tipo de gasto</label>${radios('cat-t',Object.entries(TIPO),'variable')}</div><button class="sec">Agregar categoría</button></form><ul class="list">${Object.entries(a.cats||{}).filter(x=>x[1]).map(([k,v])=>`<li><span class="grow">${h(v[0])}</span><button class="lnk" data-do="catx" data-v="${h(k)}">Quitar</button></li>`).join('')}</ul></section>
-  ${tarjetaIA()}
-  <section class="card"><h2>Tus datos</h2><p style="margin-top:8px">${modo==='demo'?'Estás en el ejemplo, así que nada se guarda.':'Se guardan solo en este navegador, no en un servidor. Si borras los datos del navegador se pierden, y otro equipo no los ve: descarga una copia cada cierto tiempo y cárgala donde la necesites.'}</p><div class="row" style="margin-top:14px"><button class="sec" data-do="copia">Descargar copia</button><button class="sec" data-do="csv">Descargar movimientos</button><button class="sec" data-do="importa">Importar del banco</button><button class="sec" data-do="carga">Cargar una copia</button></div></section>
+  ${tarjetaCu()}${tarjetaS()}${tarjetaIA()}
+  <section class="card"><h2>Tus datos</h2><p style="margin-top:8px">${modo==='demo'?'Estás en el ejemplo, así que nada se guarda.':modo==='nube'?'Se guardan en línea, en tu cuenta. Puedes descargar una copia cuando quieras.':'Se guardan solo en este navegador, no en un servidor. Si borras los datos del navegador se pierden, y otro equipo no los ve: descarga una copia cada cierto tiempo y cárgala donde la necesites.'}</p><div class="row" style="margin-top:14px"><button class="sec" data-do="copia">Descargar copia</button><button class="sec" data-do="csv">Descargar movimientos</button><button class="sec" data-do="importa">Importar del banco</button><button class="sec" data-do="carga">Cargar una copia</button></div></section>
   <section class="card"><h2>Empezar de cero</h2><p class="mut" style="margin:8px 0 14px">Borra ajustes, plan y movimientos. Descarga antes una copia si los quieres conservar.</p><button class="sec" data-do="borra">Borrar todo</button></section></div>`;
 };
 const monLocal=()=>{const r=(navigator.language||'').split('-')[1];return{CO:'COP',US:'USD',EC:'USD',SV:'USD',PA:'USD',ES:'EUR',MX:'MXN',PE:'PEN',CL:'CLP',AR:'ARS',BR:'BRL',GT:'GTQ',DO:'DOP'}[r]||'COP'};
 const FX=[['Arriendo o hipoteca','vivienda'],['Servicios públicos','servicios'],['Celular e internet','celular'],['Cuota de crédito','credito'],['Tarjeta de crédito','credito'],['Suscripciones','susc']];
-const bienv=()=>`<div class="wel"><h1>Reparte tu ingreso y descubre en qué se te va la plata</h1><p style="margin-top:10px">Dinos cuándo te pagan y qué pagos tienes. La app te muestra lo que queda libre, tus fechas límite, tus gastos hormiga y lo que ahorrarías sin ellos.</p><p class="mut" style="margin-top:8px">Es gratis y no pide registro. Tus datos se guardan en este equipo.</p>
-<div class="row" style="margin-top:16px"><button class="sec" data-do="demo">Ver con datos de ejemplo</button><button class="sec" data-do="carga">Cargar una copia</button></div>
+const bienv=()=>`<div class="wel"><h1>Reparte tu ingreso y descubre en qué se te va la plata</h1><p style="margin-top:10px">Dinos cuándo te pagan y qué pagos tienes. La app te muestra lo que queda libre, tus fechas límite, tus gastos hormiga y lo que ahorrarías sin ellos.</p><p class="mut" style="margin-top:8px">Es gratis.${modo==='nube'?'':FIREBASE?' Sin cuenta, tus datos se guardan solo en este equipo. Con cuenta, los ves en todos.':' No pide registro y tus datos se guardan en este equipo.'}</p>
+<div class="row" style="margin-top:16px"><button class="sec" data-do="demo">Ver con datos de ejemplo</button><button class="sec" data-do="carga">Cargar una copia</button>${FIREBASE&&modo!=='nube'?'<button class="pri" data-do="cuenta">Entrar con Google</button>':''}</div>
 <form class="card" data-f="ini"><h2>Tu ingreso</h2><div class="fields"><div class="two"><label>Moneda<select id="in-mon">${opM(monLocal())}</select></label><label>Recibes en cada pago<input id="in-a" inputmode="decimal" data-din placeholder="0" required></label></div><div><label>Te pagan</label>${radios('in-fr',[[2,'Cada quincena'],[1,'Cada mes']],2)}</div><div class="two"><label>Primer pago<select id="in-d1">${opD(15)}</select></label><label id="in-w2">Segundo pago<select id="in-d2">${opD(31)}</select></label></div></div>
 <h2 style="margin-top:26px">Tus pagos de cada mes</h2><p class="sm mut">Llena solo los que tengas. Después puedes agregar más.</p>${FX.map((f,i)=>`<div class="fx"><input id="fx-n${i}" value="${f[0]}" aria-label="Nombre del pago" maxlength="60"><input id="fx-a${i}" inputmode="decimal" data-din placeholder="Valor" aria-label="Valor de ${f[0]}"><input id="fx-d${i}" type="number" min="1" max="31" placeholder="Día" aria-label="Día límite de ${f[0]}"></div>`).join('')}
 <h2 style="margin-top:26px">Tope para salidas y gastos hormiga</h2><label style="margin-top:8px">Lo máximo que quieres gastar por pago recibido<input id="in-t" inputmode="decimal" data-din placeholder="Opcional"></label>
@@ -203,6 +205,7 @@ function pinta(fuerza){
   if(modo==='demo')t+='<div class="note"><span class="grow">Estos datos son un ejemplo y no se guardan.</span><button data-do="salir">Empezar con los míos</button></div>';
   if(aviso)t+=`<div class="note"><span class="grow">${h(aviso)}</span></div>`;
   if(listo&&vista==='inicio')t+=recuerda();
+  if(listo&&['inicio','movimientos'].includes(vista))t+=avisoS();
   t+=listo?V[vista]():bienv();
   if(t!==last){const fid=ae&&M.contains(ae)?[ae.id,ae.dataset.do,ae.dataset.v]:null;M.innerHTML=last=t;
     if(fid){const e=fid[0]?$(fid[0]):[...M.querySelectorAll('[data-do]')].find(x=>x.dataset.do===fid[1]&&x.dataset.v===fid[2]);e?.focus({preventScroll:true})}}
@@ -241,6 +244,10 @@ function dlg(spec){
   if(spec.q==='borra')t=`<h2>¿Borrar todos tus datos?</h2><p style="margin:10px 0 18px">Se eliminan tus ajustes, tu plan y ${S.mov.length} movimientos. No se puede deshacer.</p><div class="row"><button class="pri" data-do="borraSi">Borrar todo</button><button class="sec" data-do="cierra">Cancelar</button></div>`;
   if(spec.q==='carga')t=`<h2>Cargar una copia</h2><p style="margin:10px 0">Reemplaza lo que haya ahora por el contenido del archivo.</p><input type="file" id="arch" accept=".json,application/json" aria-label="Archivo de copia"><p class="late sm" id="arch-e" role="alert"></p><details><summary>Pegar el texto de una copia</summary><textarea id="arch-t" rows="4" style="width:100%"></textarea><button class="pri" data-do="cargaT">Cargar texto</button></details><button class="sec" data-do="cierra" style="margin-top:8px">Cancelar</button>`;
   if(spec.q==='importa')t=dlgImporta();
+  if(spec.q==='cuenta')t=dlgCuenta();
+  if(spec.q==='une')t=dlgUne();
+  if(spec.q==='sms')t=dlgSMS();
+  if(spec.q==='elim')t=`<h2>¿Eliminar tu cuenta?</h2><p style="margin:10px 0 18px">Se borran tus datos en línea y tu usuario. No se puede deshacer. Google te pedirá confirmar que eres tú.</p><div class="row"><button class="pri" data-do="elimSi">Eliminar cuenta</button><button class="sec" data-do="cierra">Cancelar</button></div>`;
   if(spec.q==='ia')t=dlgIA(spec);
   d.innerHTML=t;if(!d.open)d.showModal();ajusta();
 }
@@ -318,7 +325,7 @@ function incorpora(msgs,desde,yo){ /* devuelve los parches por documento, sin to
   for(const x of l){
     if(ya.has(x.id))continue;
     const k0=x.q==='nomina'?'ingreso':x.q==='recibe'||x.q==='retiro'?'traslado':'gasto';
-    const mio=S.mov.find(m=>!m.g&&!tomados.has(m.id)&&!(m.id[0]==='i'&&x.id[0]==='i')&&(m.id[0]!=='g'||x.q==='pago'&&m.id.startsWith('gp')!==!!x.pse)&&m.k===k0&&cerca(m.a,x.a,.005)&&dias(pd(m.d),pd(x.d))<=(m.p?10:m.id[0]==='g'?1:2));
+    const mio=S.mov.find(m=>!m.g&&!tomados.has(m.id)&&!('is'.includes(x.id[0])&&m.id[0]===x.id[0]&&m.id.length>8)&&(m.id[0]!=='g'||x.q==='pago'&&m.id.startsWith('gp')!==!!x.pse)&&m.k===k0&&cerca(m.a,x.a,.005)&&dias(pd(m.d),pd(x.d))<=(m.p?10:m.id[0]==='g'?1:2));
     if(mio){tomados.add(mio.id);(sal[dm(mio.d)]??={m:{}}).m[mio.id]={...((sal[dm(mio.d)].m[mio.id])||{}),g:x.id};continue}
     const b={d:x.d,a:x.a,k:k0,c:k0,t:null,n:x.n,p:null};
     if(k0==='ingreso')b.p=casaIngreso(x,usados);

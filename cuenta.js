@@ -1,0 +1,90 @@
+'use strict';
+/* Cuenta opcional: guarda los mismos documentos en Firestore y los refleja en todos los equipos. */
+const LC='cuentas-claras-cuenta';
+let fb=null,yo=null,colN=null,quitaD=null,quitaS=null,sinc=false,sms=[],entrando=false;
+const memo=(k,v)=>{try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}};
+const tieneC=()=>{try{return!!FIREBASE&&localStorage.getItem(LC)==='1'}catch{return false}};
+let cargaF=null;
+const abreF=()=>cargaF??=new Promise((si,no)=>{const s=document.createElement('script');s.src='nube/firebase.js';s.onload=()=>{try{fb=abreFirebase(FIREBASE);si(fb)}catch(e){no(e)}};s.onerror=()=>{cargaF=null;s.remove();no(Error('red'))};document.head.append(s)});
+/* un mapa vacío en una escritura parcial borraría lo que hay en la nube */
+const limpia=o=>{const r={};for(const[k,v]of Object.entries(o)){if(v&&typeof v==='object'&&!Array.isArray(v)){const x=limpia(v);if(Object.keys(x).length)r[k]=x}else if(v!==undefined)r[k]=v}return r};
+const fallaN=e=>{aviso=e?.code==='resource-exhausted'?'El servicio llegó a su límite gratuito de hoy. Los cambios quedan en este equipo y se envían después.':'Un cambio no se pudo guardar en tu cuenta. Recarga la página para ver lo que quedó guardado.';pinta()};
+function subeN(n,p){const x=limpia(p);if(Object.keys(x).length)fb.setDoc(fb.doc(colN,n),x,{merge:true}).catch(fallaN)}
+function reemplazaN(nuevo,viejos){if(nuevo.ajustes)nuevo.ajustes.sms=codS||null; /* el buzón es de la cuenta, no de la copia */
+  const b=fb.writeBatch();for(const n of viejos)if(!nuevo[n])b.delete(fb.doc(colN,n));for(const n of Object.keys(nuevo))b.set(fb.doc(colN,n),copia(nuevo[n]));return b.commit().catch(e=>{fallaN(e);throw e})}
+function conectaN(u){
+  yo=u;sinc=false;memo(LC,'1');colN=fb.collection(fb.db,'usuarios',u.uid,'docs');modo='carga';$('main').innerHTML='<h1>Abriendo tu cuenta</h1><p class="mut" id="espera">Un momento.</p>';last='';
+  const lento=setTimeout(()=>{if($('espera'))$('espera').textContent='Tu cuenta está tardando en responder. Revisa tu conexión a internet.'},9000);
+  quitaD?.();quitaD=fb.onSnapshot(colN,{includeMetadataChanges:true},s=>{
+    const n={};s.forEach(d=>{n[d.id]=d.data()});const srv=!s.metadata.fromCache;
+    if(modo==='carga'){if(!n.ajustes&&!srv)return;clearTimeout(lento);modo='nube';docs=n;per=mesM=mesP=null;pinta(true)}
+    else if(modo==='demo')antesDemo.docs=n;else{docs=n;pinta()}
+    if(srv&&!sinc){sinc=true;concilia(n)}
+    escuchaS();
+  },()=>{clearTimeout(lento);if(modo==='carga'){modo='nube';docs={}}aviso='Se perdió la conexión con tu cuenta. Recarga la página.';pinta(true)});
+}
+function concilia(n){ /* lo que este equipo tenía antes de entrar */
+  const l=leerL();if(!l)return;
+  if(!n.ajustes){docs=l;pinta(true);reemplazaN(l,[]).then(()=>{memo(LS);toast('Lo que tenías en este equipo ya está en tu cuenta.')},()=>{});return}
+  if(JSON.stringify(faltan(l,n))==='{}'){memo(LS);return}
+  dlg({q:'une'});
+}
+function faltan(l,n){ /* movimientos y conceptos del plan que la cuenta no tiene */
+  const r={};for(const[k,d]of Object.entries(l))if(k.startsWith('mov-'))for(const[id,v]of Object.entries(d?.m||{}))if(v&&!(id in(n[k]?.m||{})))(r[k]??={m:{}}).m[id]=v;
+  const ya=Object.values(n.plan?.items||{}).filter(Boolean).map(i=>i.k+sinT(i.n));for(const[id,v]of Object.entries(l.plan?.items||{}))if(v&&!(id in(n.plan?.items||{}))&&!ya.includes(v.k+sinT(v.n)))(r.plan??={items:{}}).items[id]=v;return r;
+}
+const dlgCuenta=()=>`<h2>Entrar a tu cuenta</h2><p style="margin:10px 0">Lo que registres se guarda en línea y aparece al momento en todos los equipos donde entres. Usa tu cuenta de Google; la app solo recibe tu nombre y correo.</p><p class="sm mut" style="margin-bottom:14px">Tus datos se guardan en Firebase, de Google. Ningún otro usuario puede verlos, pero quien administra la app tiene acceso técnico a la base de datos. Si prefieres que no salgan de este equipo, sigue sin cuenta.</p><p class="late sm" id="cu-e" role="alert"></p><div class="row"><button class="pri" id="cu-b" data-do="entraG" disabled>Preparando</button><button class="sec" data-do="cierra">Seguir sin cuenta</button></div>`;
+const dlgUne=()=>{const f=faltan(leerL()||{},docs),m=Object.entries(f).filter(x=>x[0]!=='plan').reduce((s,x)=>s+Object.keys(x[1].m).length,0),i=Object.keys(f.plan?.items||{}).length;return`<h2>Este equipo tiene datos que no están en tu cuenta</h2><p style="margin:10px 0 18px">Movimientos: ${m}. Conceptos del plan: ${i}. ¿Los agregas a tu cuenta?</p><div class="row"><button class="pri" data-do="uneSi">Agregarlos</button><button class="sec" data-do="uneNo">Descartarlos</button></div>`};
+const tarjetaCu=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Tu cuenta</h2>${modo==='nube'?`<p style="margin:8px 0 14px;overflow-wrap:anywhere">Entraste como ${h(yo?.email||'')}. Lo que registres aparece en todos tus equipos. Sin internet también puedes registrar, y se envía cuando vuelva la conexión.</p><div class="row"><button class="sec" data-do="saleC">Salir en este equipo</button><button class="lnk" data-do="elim">Eliminar mi cuenta</button></div>`:'<p style="margin:8px 0 14px">Entra con Google para ver lo mismo en el celular y en el PC, actualizado al momento. Es gratis y opcional.</p><button class="pri" data-do="cuenta">Entrar con Google</button>'}</section>`;
+
+/* ---------- compras desde los SMS ---------- */
+const urlB=c=>`https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/%28default%29/documents/buzones/${c}/msj`;
+const CUERPO='{"fields":{"t":{"stringValue":"{sms_message}"}}}';
+let codS='';
+function escuchaS(){const c=(modo==='demo'?antesDemo.docs:docs).ajustes?.sms||'';if(!sinc||c===codS)return;quitaS?.();quitaS=null;codS=c;sms=[];if(!c)return;
+  quitaS=fb.onSnapshot(fb.collection(fb.db,'buzones',c,'msj'),s=>{const l=[];s.forEach(d=>l.push({id:d.id,t:String(d.data().t||'')}));recibeS(l)},()=>{codS=''})}
+const borraS=id=>fb.deleteDoc(fb.doc(fb.db,'buzones',codS,'msj',id)).catch(()=>{});
+function leeSMS(t,doc=''){ /* [movimientos, se entendió] */
+  const u=t.replace(/\s+/g,' ').trim(),id='s'+huella(sinT(u)+(/\d:\d\d/.test(u)?'':doc)),a=leeAlertas(u);if(a.l.length)return[a.l.map((x,i)=>({...x,id:id+(i||'')})),true];
+  const v=u.match(new RegExp('(?:\\$|COP|USD)\\s?'+VAL,'i'));if(!v)return[[],!a.mal];if(/rechazad|declinad|no fue exitos|c[oó]digo (?:es|de|para)|clave (?:es|din[aá]mica)|cupo aprobado|oferta/i.test(u))return[[],true];
+  const m=u.match(/(\d\d)\/(\d\d)\/(\d{4}|\d\d)/),d=(m&&fechaT(m[0]))||iso(hoy()),e=(u.match(/ (?:en|a|de) ([A-ZÁÉÍÓÚÑ0-9][^,.$]{2,40}?)(?= con | el | por | fue | ha | desde | a las |[,.]|$)/)||[])[1],b={id,ms:+pd(d),d,a:plata(v[1])};
+  if(/recib|abono|consign/i.test(u))return[[{...b,q:'recibe',n:e?'Recibido de '+e:'Dinero recibido'}],true];
+  if(/retir/i.test(u))return[[{...b,q:'retiro',n:e?'Retiro en '+e:'Retiro'}],true];
+  if(/transf|envia/i.test(u))return[[{...b,q:'transf',n:e?'Transferencia a '+e:'Transferencia'}],true];
+  if(/compr|pag|d[eé]bit|transacc/i.test(u)&&e)return[[{...b,q:'compra',n:e}],true];
+  return[[],false];
+}
+function recibeS(l){
+  if(modo!=='nube'||!docs.ajustes?.mon){sms=l;return}
+  const no=[];let k=0;for(const x of l){if(/^(prueba\b|\{?sms_message|$)/i.test(x.t.trim())){borraS(x.id);toast('Llegó el mensaje de prueba. La conexión funciona.');continue}
+    const[m,ok]=leeSMS(x.t,x.id);if(!ok){no.push(x);continue}
+    if(m.length){const r=incorpora(m.map(y=>({id:y.id,x:y})),'0000','');for(const[n,p]of Object.entries(r.sal))put(n,p,true);k+=r.nuevos}
+    borraS(x.id)}
+  sms=no;pinta();if(k)toast(k===1?'Llegó 1 movimiento de tus SMS.':`Llegaron ${k} movimientos de tus SMS.`);
+}
+const avisoS=()=>modo==='nube'&&sms.length?`<section class="card" style="margin-bottom:16px"><h2>Mensajes que no se entendieron</h2><ul class="list">${sms.slice(0,10).map(x=>`<li><span class="grow sm" style="overflow-wrap:anywhere">${h(x.t.slice(0,300))}</span><button class="sec" data-do="smsReg" data-v="${h(x.id)}">Registrar</button><button class="lnk" data-do="smsNo" data-v="${h(x.id)}">Descartar</button></li>`).join('')}</ul></section>`:'';
+const tarjetaS=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Compras desde los SMS del banco</h2><p style="margin:8px 0 14px">${modo!=='nube'?'Primero entra a tu cuenta. Después, tu celular puede enviar aquí los mensajes del banco para que cada compra se anote sola.':S.a.sms?'Activo. Cada mensaje del banco que reenvía tu celular se convierte en un movimiento y luego se borra.':'Tu celular reenvía los mensajes del banco y cada compra se anota sola. Se configura una vez, con una app auxiliar.'}</p>${modo==='nube'?`<div class="row"><button class="sec" data-do="${S.a.sms?'smsVer':'smsSi'}">${S.a.sms?'Ver cómo se configura':'Activar'}</button>${S.a.sms?'<button class="lnk" data-do="smsOff">Desactivar</button>':''}</div>`:''}</section>`;
+const cop=(t,x)=>`<div><b class="sm">${t}</b><pre style="margin:4px 0 6px">${h(x)}</pre><button type="button" class="sec" data-do="copT" data-v="${h(x)}">Copiar</button></div>`;
+const dlgSMS=()=>{const u=urlB(S.a.sms),i=spS==='ios';return`<div class="fields" style="margin:0"><h2>Conectar los SMS</h2><p>Haz esto en el celular que recibe los mensajes del banco.</p><div class="chips"><button data-do="spS" data-v="and" aria-pressed="${!i}">Android</button><button data-do="spS" data-v="ios" aria-pressed="${i}">iPhone</button></div>
+${i?`<ol><li>Abre <b>Atajos</b>, Automatización, y crea una de tipo <b>Mensaje</b>.</li><li>En "El mensaje contiene" escribe <b>Bancolombia</b> o el nombre de tu banco. Elige <b>Ejecutar inmediatamente</b>.</li><li>Agrega la acción <b>Obtener contenido de URL</b> y pega la dirección de abajo.</li><li>Método <b>POST</b>, cuerpo <b>JSON</b>. Crea un diccionario <b>fields</b>, dentro otro diccionario <b>t</b>, y dentro un texto <b>stringValue</b> con la variable <b>Entrada del atajo</b>.</li></ol>${cop('Dirección',u)}`
+:`<ol><li>Instala <b>MacroDroid</b> desde Play Store y crea una macro.</li><li>Disparador: <b>SMS recibido</b>, de cualquier número, con contenido que <b>contiene</b> el texto <b>Bancolombia</b> o el nombre de tu banco. Acepta el permiso de SMS.</li><li>Acción: <b>Solicitud HTTP</b>, método <b>POST</b>, con la dirección de abajo.</li><li>En el cuerpo elige el tipo <b>application/json</b> y pega el contenido de abajo.</li><li>Guarda la macro y quítale a MacroDroid el ahorro de batería.</li><li>En el menú de la macro toca <b>Probar acciones</b>. Con esta app abierta debe aparecer el aviso "La conexión funciona".</li></ol>${cop('Dirección',u)}${cop('Contenido del cuerpo',CUERPO)}`}
+<p class="sm mut">La dirección es secreta: quien la tenga puede enviarte movimientos falsos, aunque no ver tus datos. Solo funciona con SMS normales, no con mensajes de chat RCS.</p><button class="pri" data-do="cierra">Listo</button></div>`};
+let spS=/iphone|ipad/i.test(navigator.userAgent)?'ios':'and',smsP='';
+
+Object.assign(A,{
+  cuenta:()=>{dlg({q:'cuenta'});abreF().then(()=>{const b=$('cu-b');if(b){b.disabled=false;b.textContent='Entrar con Google'}},()=>{if($('cu-e'))$('cu-e').textContent='No hubo conexión. Revisa tu internet y vuelve a abrir esta ventana.'})},
+  entraG:()=>{if(entrando)return;entrando=true;$('cu-e').textContent='';fb.entra().then(r=>{cierra();if(modo==='demo'){({docs,modo}=antesDemo)}conectaN(r.user)}).catch(e=>{const c=e?.code||'';if($('cu-e')&&!/cancelled|closed/.test(c))$('cu-e').textContent=c==='auth/popup-blocked'?'El navegador bloqueó la ventana de Google. Permítela e inténtalo otra vez.':c==='auth/unauthorized-domain'?'Falta autorizar esta dirección en Firebase.':'No se pudo entrar. Revisa tu conexión e inténtalo otra vez.'}).finally(()=>{entrando=false})},
+  saleC:async()=>{toast('Guardando y saliendo.');const ok=await Promise.race([fb.listo().then(()=>1),espera(6000)]);if(!ok&&!confirm('Hay cambios que no se han enviado a tu cuenta. Si sales ahora se pierden. ¿Salir?'))return;quitaD?.();quitaS?.();memo(LC);await fb.sale().catch(()=>{});location.reload()},
+  uneSi:()=>{const f=faltan(leerL()||{},docs);cierra();for(const[n,p]of Object.entries(f))put(n,p,true);memo(LS);pinta(true);toast('Se agregaron a tu cuenta.')},uneNo:()=>{cierra();memo(LS);toast('Quedó lo que había en tu cuenta.')},
+  elim:()=>dlg({q:'elim'}),elimSi:async()=>{cierra();toast('Eliminando tu cuenta.');try{await fb.confirma();quitaS?.();quitaS=null;const c=docs.ajustes?.sms;if(c){const s=await fb.getDocs(fb.collection(fb.db,'buzones',c,'msj')),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));await b.commit();await fb.deleteDoc(fb.doc(fb.db,'buzones',c))}
+    quitaD?.();const s=await fb.getDocs(colN),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));await b.commit();await fb.borraCuenta();olvidaIA();memo(LC);memo(LS);await fb.sale().catch(()=>{});location.reload()}catch(e){toast('No se pudo eliminar la cuenta. Recarga la página e inténtalo otra vez.')}},
+  smsSi:async()=>{const c=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');try{await fb.setDoc(fb.doc(fb.db,'buzones',c),{uid:yo.uid})}catch{return toast('No se pudo activar. Revisa tu conexión.')}put('ajustes',{sms:c});dlg({q:'sms'})},
+  smsVer:()=>dlg({q:'sms'}),spS:v=>{spS=v;dlg({q:'sms'})},
+  smsOff:async()=>{const c=S.a.sms;quitaS?.();quitaS=null;try{const s=await fb.getDocs(fb.collection(fb.db,'buzones',c,'msj')),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));b.delete(fb.doc(fb.db,'buzones',c));await b.commit()}catch{codS='';escuchaS();return toast('No se pudo desactivar. Revisa tu conexión.')}put('ajustes',{sms:null});toast('Desactivado. Los movimientos que llegaron se conservan.')},
+  smsNo:v=>{borraS(v)},smsReg:v=>{const x=sms.find(q=>q.id===v);if(!x)return;smsP=v;dlg({q:'mov'});const m=x.t.match(new RegExp('\\$\\s?'+VAL));if(m)$('m-a').value=esc(plata(m[1]));$('m-n').value=x.t.replace(/\s+/g,' ').slice(0,80);ajusta()},
+  copT:v=>navigator.clipboard.writeText(v).then(()=>toast('Copiado.'),()=>toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'))});
+const borraD=A.borraSi;A.borraSi=async()=>{if(modo==='nube'&&S.a.sms){await A.smsOff();if(S.a.sms)return}borraD()};
+const salirD=A.salir;A.salir=()=>{salirD();if(sms.length)recibeS(sms)};
+const iniF=F.ini;F.ini=()=>{iniF();if(sms.length)recibeS(sms)};
+const movF=F.mov;F.mov=()=>{const p=smsP;movF();if(p&&!abierto){borraS(p);smsP=''}};
+$('dlg').addEventListener('close',()=>setTimeout(()=>{smsP=''},0));
