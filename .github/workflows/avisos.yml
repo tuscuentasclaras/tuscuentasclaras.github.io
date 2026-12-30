@@ -1,0 +1,29 @@
+name: Avisos de pagos
+# Corre dos veces en la mañana (7:12 y 8:42 en Colombia). La segunda solo envía lo que la primera no alcanzó.
+on:
+  schedule:
+    - cron: '12 12 * * *'
+    - cron: '42 13 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['robot/**', '.github/workflows/avisos.yml']
+permissions:
+  contents: read
+  actions: write # GitHub apaga las tareas programadas tras 60 días sin cambios en el repositorio; el último paso lo evita
+concurrency: avisos
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node robot/enviar.mjs
+        env:
+          AVISOS_LLAVE: ${{ secrets.AVISOS_LLAVE }}
+          API_KEY: AIzaSyAftVpbzKAOXgo18ND6_2xRKaE0ZamcM4s
+          PROYECTO: tuscuentasclaras-ff43a
+          CORREO: avisos@tuscuentasclaras-ff43a.firebaseapp.com
+      - if: github.event_name == 'schedule'
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/avisos.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
