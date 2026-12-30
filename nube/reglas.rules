@@ -9,7 +9,7 @@ service cloud.firestore {
     }
     // Notificaciones de pagos: cada quien maneja las suyas; el proceso diario solo lee esta colección y anota qué día envió.
     match /avisos/{uid} {
-      function robot() { return request.auth != null && request.auth.uid == 'UID_DEL_ROBOT'; }
+      function robot() { return request.auth != null && request.auth.uid == 'FS9DYFEMUwWxWRLOjfdvXcbZuOC2'; }
       allow read, delete: if request.auth != null && request.auth.uid == uid;
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['l', 's', 'z', 'u'])
