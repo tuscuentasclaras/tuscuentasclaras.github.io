@@ -1,7 +1,7 @@
 /* Proceso diario: manda las notificaciones de los pagos de hoy y de mañana. Sin dependencias.
    La única clave es AVISOS_LLAVE (secreto del repositorio): 32 bytes en base64url. De ella salen la firma de los avisos
    y la contraseña del usuario del proceso, que por las reglas solo puede leer la colección avisos.
-   El registro de GitHub es público: aquí solo se imprimen cantidades. */
+   El registro de GitHub es público: aquí solo se imprimen cantidades, nunca nombres ni valores. */
 import{createPrivateKey,createECDH,createHmac,hkdfSync,createCipheriv,randomBytes,sign}from'node:crypto';
 import{pathToFileURL}from'node:url';
 
