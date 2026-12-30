@@ -26,6 +26,7 @@ App web para controlar gastos por quincena o por mes. Funciona en el celular y e
 |---|---|
 | `index.html`, `estilos.css` | Estructura y estilo |
 | `app.js` | Datos, periodos, plan, vistas y formularios |
+| `cambios.js` | Cambios del plan que llegan en un enlace y la persona acepta |
 | `importar.js` | Lectura de tablas del banco y alertas |
 | `analisis.js` | Hallazgos, conexión con las IA y resumen que se envía |
 | `config.js`, `cuenta.js` | Proyecto de Firebase, cuenta, sincronización y lectura de avisos del banco |

@@ -212,7 +212,7 @@ function pinta(fuerza){
     if(fid){const e=fid[0]?$(fid[0]):[...M.querySelectorAll('[data-do]')].find(x=>x.dataset.do===fid[1]&&x.dataset.v===fid[2]);e?.focus({preventScroll:true})}}
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{if(sucio)pinta()},60));
-function ruta(){const k=location.hash.slice(1),v=V[k]?k:'inicio';if(v!==vista||!last){vista=v;pinta(true);scrollTo(0,0)}}
+function ruta(){if(location.hash.startsWith('#cambios='))return;const k=location.hash.slice(1),v=V[k]?k:'inicio';if(v!==vista||!last){vista=v;pinta(true);scrollTo(0,0)}}
 addEventListener('hashchange',ruta);
 let tT;function toast(t,fn,b='Deshacer'){const e=$('toast');e.innerHTML=`<span></span>`;e.firstChild.textContent=t;if(fn){const x=document.createElement('button');x.textContent=b;x.onclick=()=>{e.hidden=true;fn()};e.append(x)}else e.append(Object.assign(document.createElement('span'),{textContent:' '}));e.hidden=false;clearTimeout(tT);tT=setTimeout(()=>e.hidden=true,7000)}
 
@@ -247,6 +247,7 @@ function dlg(spec){
   if(spec.q==='borra')t=`<h2>¿Borrar todos tus datos?</h2><p style="margin:10px 0 18px">Se eliminan tus ajustes, tu plan y ${S.mov.length} movimientos. No se puede deshacer.</p><div class="row"><button class="pri" data-do="borraSi">Borrar todo</button><button class="sec" data-do="cierra">Cancelar</button></div>`;
   if(spec.q==='carga')t=`<h2>Cargar una copia</h2><p style="margin:10px 0">Reemplaza lo que haya ahora por el contenido del archivo.</p><input type="file" id="arch" accept=".json,application/json" aria-label="Archivo de copia"><p class="late sm" id="arch-e" role="alert"></p><details><summary>Pegar el texto de una copia</summary><textarea id="arch-t" rows="4" style="width:100%"></textarea><button class="pri" data-do="cargaT">Cargar texto</button></details><button class="sec" data-do="cierra" style="margin-top:8px">Cancelar</button>`;
   if(spec.q==='importa')t=dlgImporta();
+  if(spec.q==='cambios')t=dlgCambios();
   if(spec.q==='cuenta')t=dlgCuenta();
   if(spec.q==='une')t=dlgUne();
   if(spec.q==='sms')t=dlgSMS();

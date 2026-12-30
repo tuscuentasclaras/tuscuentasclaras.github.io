@@ -19,7 +19,7 @@ function conectaN(u){
     const n={};s.forEach(d=>{n[d.id]=d.data()});const srv=!s.metadata.fromCache;
     if(modo==='carga'){if(!n.ajustes&&!srv)return;clearTimeout(lento);modo='nube';docs=n;per=mesM=mesP=null;pinta(true)}
     else if(modo==='demo')antesDemo.docs=n;else{docs=n;pinta()}
-    if(srv&&!sinc){sinc=true;concilia(n)}
+    if(srv&&!sinc){sinc=true;concilia(n);muestraC()}
     escuchaS();
   },()=>{clearTimeout(lento);if(modo==='carga'){modo='nube';docs={}}aviso='Se perdió la conexión con tu cuenta. Recarga la página.';pinta(true)});
 }
