@@ -37,38 +37,50 @@ const dlgCuenta=()=>`<h2>Entrar a tu cuenta</h2><p style="margin:10px 0">Lo que 
 const dlgUne=()=>{const f=faltan(leerL()||{},docs),m=Object.entries(f).filter(x=>x[0]!=='plan').reduce((s,x)=>s+Object.keys(x[1].m).length,0),i=Object.keys(f.plan?.items||{}).length;return`<h2>Este equipo tiene datos que no están en tu cuenta</h2><p style="margin:10px 0 18px">Movimientos: ${m}. Conceptos del plan: ${i}. ¿Los agregas a tu cuenta?</p><div class="row"><button class="pri" data-do="uneSi">Agregarlos</button><button class="sec" data-do="uneNo">Descartarlos</button></div>`};
 const tarjetaCu=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Tu cuenta</h2>${modo==='nube'?`<p style="margin:8px 0 14px;overflow-wrap:anywhere">Entraste como ${h(yo?.email||'')}. Lo que registres aparece en todos tus equipos. Sin internet también puedes registrar, y se envía cuando vuelva la conexión.</p><div class="row"><button class="sec" data-do="saleC">Salir en este equipo</button><button class="lnk" data-do="elim">Eliminar mi cuenta</button></div>`:'<p style="margin:8px 0 14px">Entra con Google para ver lo mismo en el celular y en el PC, actualizado al momento. Es gratis y opcional.</p><button class="pri" data-do="cuenta">Entrar con Google</button>'}</section>`;
 
-/* ---------- compras desde los SMS ---------- */
-const urlB=c=>`https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/%28default%29/documents/buzones/${c}/msj`;
-const CUERPO='{"fields":{"t":{"stringValue":"{sms_message}"}}}';
+/* ---------- compras desde los avisos del banco: notificaciones o SMS ---------- */
+const urlB=c=>`${FIREBASE.rest||'https://firestore.googleapis.com'}/v1/projects/${FIREBASE.projectId}/databases/%28default%29/documents/buzones/${c}/msj`;
+const CUERPO='{"fields":{"t":{"stringValue":"{not_app_name}: {not_title} {notification}"}}}';
 let codS='';
 function escuchaS(){const c=(modo==='demo'?antesDemo.docs:docs).ajustes?.sms||'';if(!sinc||c===codS)return;quitaS?.();quitaS=null;codS=c;sms=[];if(!c)return;
   quitaS=fb.onSnapshot(fb.collection(fb.db,'buzones',c,'msj'),s=>{const l=[];s.forEach(d=>l.push({id:d.id,t:String(d.data().t||'')}));recibeS(l)},()=>{codS=''})}
 const borraS=id=>fb.deleteDoc(fb.doc(fb.db,'buzones',codS,'msj',id)).catch(()=>{});
-function leeSMS(t,doc=''){ /* [movimientos, se entendió] */
+/* hora de llegada al buzón: los avisos sin fecha se anotan el día en que llegaron, aunque la app se abra después */
+async function llegada(id){try{const r=await fetch(`${urlB(codS)}/${id}`,{headers:{authorization:'Bearer '+await fb.auth.currentUser.getIdToken()}});return Date.parse((await r.json()).createTime)||0}catch{return 0}}
+const PROMO=/\d ?%|descuento|\bdto\b|cup[oó]n|\bgana\b|gratis|aprovecha|oferta|promo|\bhasta (?:de )?\$|desde \$|cr[eé]ditos? de|\bpide\b|env[ií]o/i,HECHO=/aprobad|exitos|realiza(?:da|do|ste)|hiciste|compraste|pagaste|retiraste|transferiste|enviaste|recibiste|\bse hizo\b|\bpor valor\b|procesad/i;
+function leeSMS(t,doc='',ms=0){ /* [movimientos, se entendió] */
   const u=t.replace(/\s+/g,' ').trim(),id='s'+huella(sinT(u)+(/\d:\d\d/.test(u)?'':doc)),a=leeAlertas(u);if(a.l.length)return[a.l.map((x,i)=>({...x,id:id+(i||'')})),true];
-  const v=u.match(new RegExp('(?:\\$|COP|USD)\\s?'+VAL,'i'));if(!v)return[[],!a.mal];if(/rechazad|declinad|no fue exitos|c[oó]digo (?:es|de|para)|clave (?:es|din[aá]mica)|cupo aprobado|oferta/i.test(u))return[[],true];
-  const m=u.match(/(\d\d)\/(\d\d)\/(\d{4}|\d\d)/),d=(m&&fechaT(m[0]))||iso(hoy()),e=(u.match(/ (?:en|a|de) ([A-ZÁÉÍÓÚÑ0-9][^,.$]{2,40}?)(?= con | el | por | fue | ha | desde | a las |[,.]|$)/)||[])[1],b={id,ms:+pd(d),d,a:plata(v[1])};
-  if(/recib|abono|consign/i.test(u))return[[{...b,q:'recibe',n:e?'Recibido de '+e:'Dinero recibido'}],true];
+  const v=u.match(new RegExp('(?:\\$|COP|USD)\\s?'+VAL,'i'));if(!v)return[[],!a.mal];
+  if(/rechazad|declinad|no fue exitos|c[oó]digo (?:es|de|para)|clave (?:es|din[aá]mica)|cupo aprobado/i.test(u)||PROMO.test(u)&&!HECHO.test(u))return[[],true];
+  const m=u.match(/(\d\d)\/(\d\d)\/(\d{4}|\d\d)/),d=(m&&fechaT(m[0]))||iso(ms?new Date(ms):hoy()),e=(u.match(/ (?:en|a|de) ([A-ZÁÉÍÓÚÑ0-9][^,$]{2,40}?)(?= con | el | por | fue | ha | desde | a las |[,]|\.(?: |$)|$)/)||[])[1],b={id,ms:ms||+pd(d),d,a:plata(v[1])};
+  if(HECHO.test(u)&&e&&/compr/i.test(u))return[[{...b,q:'compra',n:e}],true];
+  if(/recibi|abono|consign/i.test(u))return[[{...b,q:'recibe',n:e?'Recibido de '+e:'Dinero recibido'}],true];
   if(/retir/i.test(u))return[[{...b,q:'retiro',n:e?'Retiro en '+e:'Retiro'}],true];
-  if(/transf|envia/i.test(u))return[[{...b,q:'transf',n:e?'Transferencia a '+e:'Transferencia'}],true];
-  if(/compr|pag|d[eé]bit|transacc/i.test(u)&&e)return[[{...b,q:'compra',n:e}],true];
+  if(/transfer|envia/i.test(u))return[[{...b,q:'transf',n:e?'Transferencia a '+e:'Transferencia'}],true];
+  if(HECHO.test(u)&&/pag|d[eé]bit|transacc/i.test(u)&&e)return[[{...b,q:'pago',n:e}],true];
   return[[],false];
 }
-function recibeS(l){
+let colaS=Promise.resolve();const vistoS=new Map;
+const recibeS=l=>colaS=colaS.then(()=>procesaS(l)).catch(()=>{});
+async function procesaS(l){
   if(modo!=='nube'||!docs.ajustes?.mon){sms=l;return}
-  const no=[];let k=0;for(const x of l){if(/^(prueba\b|\{?sms_message|$)/i.test(x.t.trim())){borraS(x.id);toast('Llegó el mensaje de prueba. La conexión funciona.');continue}
-    const[m,ok]=leeSMS(x.t,x.id);if(!ok){no.push(x);continue}
+  for(const x of l)x.ms=vistoS.get(x.id)||await llegada(x.id);
+  if(modo!=='nube')return;l.sort((a,b)=>a.ms-b.ms);
+  const no=[];let k=0,prueba=0;for(const x of l){if(vistoS.has(x.id)&&!sms.some(q=>q.id===x.id)){borraS(x.id);continue}
+    const rep=[...vistoS].some(([id,ms])=>id!==x.id&&ms&&x.ms&&vistoS.get('t'+ms)===x.t&&Math.abs(ms-x.ms)<18e4);vistoS.set(x.id,x.ms);vistoS.set('t'+x.ms,x.t);
+    if(rep){borraS(x.id);continue} /* el celular repite un aviso cuando la app del banco lo actualiza */
+    if(/^(prueba\b|\{|[:\s]*$)/i.test(x.t.trim())){borraS(x.id);prueba=1;continue}
+    const[m,ok]=leeSMS(x.t,x.id,x.ms);if(!ok){no.push(x);continue}
     if(m.length){const r=incorpora(m.map(y=>({id:y.id,x:y})),'0000','');for(const[n,p]of Object.entries(r.sal))put(n,p,true);k+=r.nuevos}
     borraS(x.id)}
-  sms=no;pinta();if(k)toast(k===1?'Llegó 1 movimiento de tus SMS.':`Llegaron ${k} movimientos de tus SMS.`);
+  sms=no;pinta();if(prueba)toast('Llegó el mensaje de prueba. La conexión funciona.');else if(k)toast(k===1?'Llegó 1 movimiento de tu banco.':`Llegaron ${k} movimientos de tu banco.`);
 }
-const avisoS=()=>modo==='nube'&&sms.length?`<section class="card" style="margin-bottom:16px"><h2>Mensajes que no se entendieron</h2><ul class="list">${sms.slice(0,10).map(x=>`<li><span class="grow sm" style="overflow-wrap:anywhere">${h(x.t.slice(0,300))}</span><button class="sec" data-do="smsReg" data-v="${h(x.id)}">Registrar</button><button class="lnk" data-do="smsNo" data-v="${h(x.id)}">Descartar</button></li>`).join('')}</ul></section>`:'';
-const tarjetaS=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Compras desde los SMS del banco</h2><p style="margin:8px 0 14px">${modo!=='nube'?'Primero entra a tu cuenta. Después, tu celular puede enviar aquí los mensajes del banco para que cada compra se anote sola.':S.a.sms?'Activo. Cada mensaje del banco que reenvía tu celular se convierte en un movimiento y luego se borra.':'Tu celular reenvía los mensajes del banco y cada compra se anota sola. Se configura una vez, con una app auxiliar.'}</p>${modo==='nube'?`<div class="row"><button class="sec" data-do="${S.a.sms?'smsVer':'smsSi'}">${S.a.sms?'Ver cómo se configura':'Activar'}</button>${S.a.sms?'<button class="lnk" data-do="smsOff">Desactivar</button>':''}</div>`:''}</section>`;
+const avisoS=()=>modo==='nube'&&sms.length?`<section class="card" style="margin-bottom:16px"><h2>Avisos que no se entendieron</h2><ul class="list">${sms.slice(0,10).map(x=>`<li><span class="grow sm" style="overflow-wrap:anywhere">${h(x.t.slice(0,300))}</span><button class="sec" data-do="smsReg" data-v="${h(x.id)}">Registrar</button><button class="lnk" data-do="smsNo" data-v="${h(x.id)}">Descartar</button></li>`).join('')}</ul></section>`:'';
+const tarjetaS=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Compras desde los avisos del banco</h2><p style="margin:8px 0 14px">${modo!=='nube'?'Primero entra a tu cuenta. Después, tu celular puede enviar aquí los avisos del banco para que cada compra se anote sola.':S.a.sms?'Activo. Cada aviso del banco que reenvía tu celular se convierte en un movimiento y luego se borra.':'Tu celular reenvía los avisos del banco y cada compra se anota sola. Se configura una vez, con una app auxiliar.'}</p>${modo==='nube'?`<div class="row"><button class="sec" data-do="${S.a.sms?'smsVer':'smsSi'}">${S.a.sms?'Ver cómo se configura':'Activar'}</button>${S.a.sms?'<button class="lnk" data-do="smsOff">Desactivar</button>':''}</div>`:''}</section>`;
 const cop=(t,x)=>`<div><b class="sm">${t}</b><pre style="margin:4px 0 6px">${h(x)}</pre><button type="button" class="sec" data-do="copT" data-v="${h(x)}">Copiar</button></div>`;
-const dlgSMS=()=>{const u=urlB(S.a.sms),i=spS==='ios';return`<div class="fields" style="margin:0"><h2>Conectar los SMS</h2><p>Haz esto en el celular que recibe los mensajes del banco.</p><div class="chips"><button data-do="spS" data-v="and" aria-pressed="${!i}">Android</button><button data-do="spS" data-v="ios" aria-pressed="${i}">iPhone</button></div>
+const dlgSMS=()=>{const u=urlB(S.a.sms),i=spS==='ios';return`<div class="fields" style="margin:0"><h2>Conectar los avisos del banco</h2><p>Haz esto en el celular donde te llegan.</p><div class="chips"><button data-do="spS" data-v="and" aria-pressed="${!i}">Android</button><button data-do="spS" data-v="ios" aria-pressed="${i}">iPhone</button></div>
 ${i?`<ol><li>Abre <b>Atajos</b>, Automatización, y crea una de tipo <b>Mensaje</b>.</li><li>En "El mensaje contiene" escribe <b>Bancolombia</b> o el nombre de tu banco. Elige <b>Ejecutar inmediatamente</b>.</li><li>Agrega la acción <b>Obtener contenido de URL</b> y pega la dirección de abajo.</li><li>Método <b>POST</b>, cuerpo <b>JSON</b>. Crea un diccionario <b>fields</b>, dentro otro diccionario <b>t</b>, y dentro un texto <b>stringValue</b> con la variable <b>Entrada del atajo</b>.</li></ol>${cop('Dirección',u)}`
-:`<ol><li>Instala <b>MacroDroid</b> desde Play Store y crea una macro.</li><li>Disparador: <b>SMS recibido</b>, de cualquier número, con contenido que <b>contiene</b> el texto <b>Bancolombia</b> o el nombre de tu banco. Acepta el permiso de SMS.</li><li>Acción: <b>Solicitud HTTP</b>, método <b>POST</b>, con la dirección de abajo.</li><li>En el cuerpo elige el tipo <b>application/json</b> y pega el contenido de abajo.</li><li>Guarda la macro y quítale a MacroDroid el ahorro de batería.</li><li>En el menú de la macro toca <b>Probar acciones</b>. Con esta app abierta debe aparecer el aviso "La conexión funciona".</li></ol>${cop('Dirección',u)}${cop('Contenido del cuerpo',CUERPO)}`}
-<p class="sm mut">La dirección es secreta: quien la tenga puede enviarte movimientos falsos, aunque no ver tus datos. Solo funciona con SMS normales, no con mensajes de chat RCS.</p><button class="pri" data-do="cierra">Listo</button></div>`};
+:`<ol><li>Instala <b>MacroDroid</b> desde Play Store y toca <b>Añadir Macro</b>.</li><li>Disparador: <b>Notificación recibida</b>. Marca las apps de tus bancos. Si un banco te avisa por SMS, marca <b>Mensajes</b> y no la app de ese banco, para no repetir compras.</li><li>En el contenido elige <b>Contiene</b> y escribe <b>$</b>. Concede el acceso a notificaciones.</li><li>Acción: <b>Solicitud HTTP</b>, método <b>POST</b>, con la dirección de abajo.</li><li>En el cuerpo elige el tipo <b>application/json</b> y pega el contenido de abajo.</li><li>Guarda la macro y quítale a MacroDroid el ahorro de batería.</li><li>En el menú de la macro toca <b>Probar acciones</b>. Con esta app abierta debe aparecer el aviso "La conexión funciona".</li></ol>${cop('Dirección',u)}${cop('Contenido del cuerpo',CUERPO)}`}
+<p class="sm mut">La dirección es secreta: quien la tenga puede enviarte movimientos falsos, aunque no ver tus datos.${i?' En iPhone solo funciona con SMS.':''}</p><button class="pri" data-do="cierra">Listo</button></div>`};
 let spS=/iphone|ipad/i.test(navigator.userAgent)?'ios':'and',smsP='';
 
 Object.assign(A,{
