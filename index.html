@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Cuentas claras</title>
+<meta name="description" content="Control de gastos por quincena o por mes: registra ingresos y gastos, arma tu plan de pagos, encuentra tus gastos hormiga y analiza tus finanzas. Gratis, sin registro, en el celular y en el PC.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.anthropic.com https://generativelanguage.googleapis.com https://api.openai.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#171513">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="iconos/icono.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="iconos/icono-180.png">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+<div class="app">
+<header class="top"><span class="brand">Cuentas claras</span><button class="fab" id="fab" data-do="nuevo" hidden aria-label="Registrar un movimiento"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Registrar</span></button><button data-do="ir" data-v="mis-ajustes" id="b-aj" hidden>Ajustes</button></header>
+<nav id="nav" aria-label="Secciones"></nav>
+<main id="main" tabindex="-1"><h1>Abriendo tus cuentas</h1><noscript>Esta app necesita JavaScript.</noscript></main>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" hidden></div><div id="tip" hidden></div>
+<script src="app.js"></script><script src="importar.js"></script><script src="analisis.js"></script><script src="inicio.js"></script>
+</body>
+</html>
