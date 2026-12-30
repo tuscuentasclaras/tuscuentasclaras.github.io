@@ -41,6 +41,7 @@ const tarjetaCu=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Tu cu
 /* ---------- compras desde los avisos del banco: notificaciones o SMS ---------- */
 const urlB=c=>`${FIREBASE.rest||'https://firestore.googleapis.com'}/v1/projects/${FIREBASE.projectId}/databases/%28default%29/documents/buzones/${c}/msj`;
 const CUERPO='{"fields":{"t":{"stringValue":"{not_app_name}: {not_title} {notification}"}}}';
+const FILTRO='(?s).*([$€£¥]|S/|\\b('+MONS.join('|')+')\\b).*';
 let codS='';
 function escuchaS(){const c=(modo==='demo'?antesDemo.docs:docs).ajustes?.sms||'';if(!sinc||c===codS)return;quitaS?.();quitaS=null;codS=c;sms=[];if(!c)return;
   quitaS=fb.onSnapshot(fb.collection(fb.db,'buzones',c,'msj'),s=>{const l=[];s.forEach(d=>l.push({id:d.id,t:String(d.data().t||'')}));recibeS(l)},()=>{codS=''})}
@@ -49,17 +50,16 @@ const borraS=id=>fb.deleteDoc(fb.doc(fb.db,'buzones',codS,'msj',id)).catch(()=>{
 async function llegada(id){try{const r=await fetch(`${urlB(codS)}/${id}`,{headers:{authorization:'Bearer '+await fb.auth.currentUser.getIdToken()}});return Date.parse((await r.json()).createTime)||0}catch{return 0}}
 const PROMO=/\d ?%|descuento|\bdto\b|cup[oó]n|\bgana\b|gratis|aprovecha|oferta|promo|\bhasta (?:de )?\$|desde \$|cr[eé]ditos? de|\bpide\b|env[ií]o/i,HECHO=/aprobad|exitos|realiza(?:da|do|ste)|hiciste|compraste|pagaste|retiraste|transferiste|enviaste|recibiste|\bse hizo\b|\bpor valor\b|procesad/i;
 /* tarjeta de crédito: lo corrigió la persona antes, lo dice el aviso, o es una app cuyas compras suelen ser a crédito */
-function deTarjeta(u){const tf=(u.match(/(?:terminad[ao] en|\*+|tarjeta(?: de cr[eé]dito| d[eé]bito)?(?: no\.?)?) ?(\d{4})\b/i)||[])[1],g=tf&&S.a.tarj?.[tf],tc=g?g==='c':/d[eé]bito|t\.? ?deb/i.test(u)?false:/cr[eé]dito|t\.? ?cred/i.test(u)||/^(nu|nubank|rappi\w*)\b[^:]*:/i.test(u);return{...(tc?{tc:1}:{}),...(tf?{tf}:{})}}
-/* valores en otra moneda: si el aviso trae también el valor local se usa ese; si no, se deja para que la persona lo registre */
-const MONX={USD:'USD|US ?\\$|U\\$S|d[oó]lares',EUR:'EUR|€|euros',GBP:'GBP|£',BRL:'BRL|R\\$',MXN:'MXN',PEN:'PEN|S\\/',CLP:'CLP',ARS:'ARS'};
-function sinExtra(u){const c=Object.entries(MONX).filter(([k])=>k!==S.a.mon).map(x=>x[1]).join('|'),n='\\d[\\d.,]*\\d|\\d';return u.replace(new RegExp(`(?<![a-z])(?:${c}) ?\\$? ?(?:${n})|\\$? ?(?:${n}) ?(?:${c})(?![a-z])`,'gi'),'').replace(/\(\s*\)/g,'')}
+function deTarjeta(u){const tf=(u.match(/(?:terminad[ao] en|\*+|[•·]{2,}|tarjeta(?: de cr[eé]dito| d[eé]bito)?(?: no\.?)?) ?(\d{4})\b/i)||[])[1],g=tf&&S.a.tarj?.[tf],tc=g?g==='c':/d[eé]bito|t\.? ?deb/i.test(u)?false:/cr[eé]dito|t\.? ?cred/i.test(u)||/^(nu|nubank|rappi\w*)\b[^:]*:/i.test(u);return{...(tc?{tc:1}:{}),...(tf?{tf}:{})}}
 function leeSMS(t,doc='',ms=0){ /* [movimientos, se entendió] */
-  const u0=t.replace(/\s+/g,' ').trim(),u=sinExtra(u0);
-  if(u!==u0&&!/(?:\$|COP) ?\d/i.test(u))return[[],!HECHO.test(u0)||/rechazad|declinad|no fue exitos/i.test(u0)];
-  const id='s'+huella(sinT(u)+(/\d:\d\d/.test(u)?'':doc)),a=leeAlertas(u);if(a.l.length)return[a.l.map((x,i)=>({...x,id:id+(i||''),...(x.q==='compra'?deTarjeta(u):{})})),true];
+  const u0=t.replace(/\s+/g,' ').trim(),{u,mo}=enLocal(u0),ex=mo?{mo}:{};
+  if(u===null)return[[],!(HECHO.test(u0)||BILL.test(u0))||/rechazad|declin|no fue exitos/i.test(u0)]; /* falta la tasa: queda pendiente */
+  const id='s'+huella(sinT(u0)+(/\d:\d\d/.test(u0)?'':doc));
+  if(BILL.test(u)){const x=leeBill(u);return x?.dev?[[],false]:[x&&x.a?[{id,ms:ms||+hoy(),d:iso(ms?new Date(ms):hoy()),a:x.a,q:'compra',n:x.n,w:1,...ex,...deTarjeta(u)}]:[],true]}
+  const a=leeAlertas(u);if(a.l.length)return[a.l.map((x,i)=>({...x,id:id+(i||''),...ex,...(x.q==='compra'?deTarjeta(u):{})})),true];
   const v=u.match(new RegExp('(?:\\$|COP|USD)\\s?'+VAL,'i'));if(!v)return[[],!a.mal];
   if(/rechazad|declinad|no fue exitos|c[oó]digo (?:es|de|para)|clave (?:es|din[aá]mica)|cupo aprobado/i.test(u)||PROMO.test(u)&&!HECHO.test(u))return[[],true];
-  const m=u.match(/(\d\d)\/(\d\d)\/(\d{4}|\d\d)/),d=(m&&fechaT(m[0]))||iso(ms?new Date(ms):hoy()),e=(u.match(/ (?:en|a|de) ([A-ZÁÉÍÓÚÑ0-9][^,$]{2,40}?)(?= con | el | por | fue | ha | desde | a las |[,]|\.(?: |$)|$)/)||[])[1],b={id,ms:ms||+pd(d),d,a:plata(v[1])};
+  const m=u.match(/(\d\d)\/(\d\d)\/(\d{4}|\d\d)/),d=(m&&fechaT(m[0]))||iso(ms?new Date(ms):hoy()),e=(u.match(/ (?:en|a|de) ([A-ZÁÉÍÓÚÑ0-9][^,$]{2,40}?)(?= con | el | por | fue | ha | desde | a las |[,]|\.(?: |$)|$)/)||[])[1],b={id,ms:ms||+pd(d),d,a:plata(v[1]),...ex};
   if(HECHO.test(u)&&e&&/compr/i.test(u))return[[{...b,q:'compra',n:e,...deTarjeta(u)}],true];
   if(/recibi|abono|consign/i.test(u))return[[{...b,q:'recibe',n:e?'Recibido de '+e:'Dinero recibido'}],true];
   if(/retir/i.test(u))return[[{...b,q:'retiro',n:e?'Retiro en '+e:'Retiro'}],true];
@@ -72,12 +72,16 @@ const recibeS=l=>colaS=colaS.then(()=>procesaS(l)).catch(()=>{});
 async function procesaS(l){
   if(modo!=='nube'||!docs.ajustes?.mon){sms=l;return}
   for(const x of l)x.ms=vistoS.get(x.id)||await llegada(x.id);
+  if(l.some(x=>{const e=enLocal(x.t);return e.mo||e.u===null}))await tasas();
   if(modo!=='nube')return;l.sort((a,b)=>a.ms-b.ms);
   const no=[];let k=0,prueba=0;for(const x of l){if(vistoS.has(x.id)&&!sms.some(q=>q.id===x.id)){borraS(x.id);continue}
     const rep=[...vistoS].some(([id,ms])=>id!==x.id&&ms&&x.ms&&vistoS.get('t'+ms)===x.t&&Math.abs(ms-x.ms)<18e4);vistoS.set(x.id,x.ms);vistoS.set('t'+x.ms,x.t);
     if(rep){borraS(x.id);continue} /* el celular repite un aviso cuando la app del banco lo actualiza */
     if(/^(prueba\b|\{)/i.test(x.t.trim())||!/\d/.test(x.t)){borraS(x.id);prueba=1;continue}
-    const[m,ok]=leeSMS(x.t,x.id,x.ms);if(!ok){no.push(x);continue}
+    let[m,ok]=leeSMS(x.t,x.id,x.ms);if(!ok){no.push(x);continue}
+    deriva();m=m.filter(y=>{y.hr=x.ms||0;if(S.mov.some(z=>z.id===y.id))return true;const z=y.q!=='recibe'&&y.q!=='nomina'&&gemelo(y,x.ms);if(!z)return true;
+      /* ya estaba por la otra vía: el valor y la tarjeta que dice el banco mandan sobre los de la billetera */
+      put(dm(z.d),{m:{[z.id]:{hr:null,...(y.w||z.ed?{}:{a:y.a,tc:y.tc?1:0,...(y.tf?{tf:y.tf}:{})}),...(y.mo&&!z.mo?{mo:y.mo}:{})}}},true);deriva();return false});
     if(m.length){const r=incorpora(m.map(y=>({id:y.id,x:y})),'0000','');for(const[n,p]of Object.entries(r.sal))put(n,p,true);k+=r.nuevos}
     borraS(x.id)}
   const ult=Math.max(0,...l.map(x=>x.ms||0));if(ult>(docs.ajustes?.smsU||0))put('ajustes',{smsU:ult},true);
@@ -87,9 +91,9 @@ const avisoS=()=>modo==='nube'&&sms.length?`<section class="card" style="margin-
 const tarjetaS=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Compras desde los avisos del banco</h2><p style="margin:8px 0 14px">${modo!=='nube'?'Primero entra a tu cuenta. Después, tu celular puede enviar aquí los avisos del banco para que cada compra se anote sola.':S.a.sms?'Activo. Cada aviso del banco que reenvía tu celular se convierte en un movimiento y luego se borra.<br><b>'+(S.a.smsU?'Último aviso recibido: '+new Date(S.a.smsU).toLocaleString('es-CO',{day:'numeric',month:'long',hour:'numeric',minute:'2-digit'}):'Todavía no ha llegado ningún aviso.')+'</b>':'Tu celular reenvía los avisos del banco y cada compra se anota sola. Se configura una vez, con una app auxiliar.'}</p>${modo==='nube'?`<div class="row"><button class="sec" data-do="${S.a.sms?'smsVer':'smsSi'}">${S.a.sms?'Ver cómo se configura':'Activar'}</button>${S.a.sms?'<button class="lnk" data-do="smsOff">Desactivar</button>':''}</div>`:''}</section>`;
 const cop=(t,x)=>`<div><b class="sm">${t}</b><pre style="margin:4px 0 6px">${h(x)}</pre><button type="button" class="sec" data-do="copT" data-v="${h(x)}">Copiar</button></div>`;
 const dlgSMS=()=>{const u=urlB(S.a.sms),i=spS==='ios';return`<div class="fields" style="margin:0"><h2>Conectar los avisos del banco</h2><p>Haz esto en el celular donde te llegan.</p><div class="chips"><button data-do="spS" data-v="and" aria-pressed="${!i}">Android</button><button data-do="spS" data-v="ios" aria-pressed="${i}">iPhone</button></div>
-${i?`<ol><li>Abre <b>Atajos</b>, Automatización, y crea una de tipo <b>Mensaje</b>.</li><li>En "El mensaje contiene" escribe <b>Bancolombia</b> o el nombre de tu banco. Elige <b>Ejecutar inmediatamente</b>.</li><li>Agrega la acción <b>Obtener contenido de URL</b> y pega la dirección de abajo.</li><li>Método <b>POST</b>, cuerpo <b>JSON</b>. Crea un diccionario <b>fields</b>, dentro otro diccionario <b>t</b>, y dentro un texto <b>stringValue</b> con la variable <b>Entrada del atajo</b>.</li></ol>${cop('Dirección',u)}`
-:`<ol><li>Instala <b>MacroDroid</b> desde Play Store y toca <b>Añadir Macro</b>.</li><li>Disparador: <b>Notificación recibida</b>. Marca las apps de tus bancos. Si un banco te avisa por SMS, marca <b>Mensajes</b> y no la app de ese banco, para no repetir compras.</li><li>En el contenido elige <b>Contiene</b> y escribe <b>$</b>. Concede el acceso a notificaciones.</li><li>Acción: <b>Solicitud HTTP</b>, método <b>POST</b>, con la dirección de abajo.</li><li>En el cuerpo elige el tipo <b>application/json</b> y pega el contenido de abajo.</li><li>Guarda la macro y quítale a MacroDroid el ahorro de batería.</li><li>En el menú de la macro toca <b>Probar acciones</b>. Con esta app abierta debe aparecer el aviso "La conexión funciona".</li></ol>${cop('Dirección',u)}${cop('Contenido del cuerpo',CUERPO)}`}
-<p class="sm mut">La dirección es secreta: quien la tenga puede enviarte movimientos falsos, aunque no ver tus datos.${i?' En iPhone solo funciona con SMS.':''}</p><button class="pri" data-do="cierra">Listo</button></div>`};
+${i?`<p>En <b>Atajos</b>, abre <b>Automatización</b> y crea una por cada fuente que uses:</p><ul><li><b>Mensaje</b>, si el banco te avisa por mensaje de texto. En "El mensaje contiene" escribe el nombre del banco.</li><li><b>Cartera</b> (en versiones anteriores, <b>Transacción</b>), para lo que pagas con Apple Pay. Elige tus tarjetas.</li><li><b>Notificación</b>, desde iOS 27, para las apps de tus bancos.</li></ul><p>En todas elige <b>Ejecutar inmediatamente</b> y agrega la acción <b>Obtener contenido de URL</b>:</p><ol><li>Pega la dirección de abajo, con método <b>POST</b> y cuerpo <b>JSON</b>.</li><li>Crea un diccionario <b>fields</b>, dentro otro diccionario <b>t</b>, y dentro un texto <b>stringValue</b>.</li><li>En ese texto pon la variable <b>Entrada del atajo</b>. En la de Cartera escribe <b>Apple Pay:</b> y agrega después el <b>Comercio</b> y el <b>Importe</b> de esa entrada.</li></ol>${cop('Dirección',u)}`
+:`<ol><li>Instala <b>MacroDroid</b> desde Play Store y toca <b>Añadir Macro</b>.</li><li>Disparador: <b>Notificación recibida</b>. Marca las apps de tus bancos y la <b>Billetera de Google</b>. Si un banco te avisa por mensaje de texto, marca <b>Mensajes</b> y no la app de ese banco.</li><li>En el contenido elige <b>Contiene</b> y escribe <b>$</b>. Si vas a pagar en otras monedas, elige <b>Coincide</b>, activa las expresiones regulares y pega el filtro de abajo. Concede el acceso a notificaciones.</li><li>Acción: <b>Solicitud HTTP</b>, método <b>POST</b>, con la dirección de abajo.</li><li>En el cuerpo elige el tipo <b>application/json</b> y pega el contenido de abajo.</li><li>Guarda la macro y quítale a MacroDroid el ahorro de batería.</li><li>En el menú de la macro toca <b>Probar acciones</b>. Con esta app abierta debe aparecer el aviso "La conexión funciona".</li></ol>${cop('Dirección',u)}${cop('Contenido del cuerpo',CUERPO)}${cop('Filtro para otras monedas',FILTRO)}`}
+<p class="sm mut">La dirección es secreta: quien la tenga puede enviarte movimientos falsos, aunque no ver tus datos.${i?' Los pasos de iPhone todavía no se han probado en un equipo real.':' Si el banco y la billetera avisan la misma compra, se anota una sola vez.'}</p><button class="pri" data-do="cierra">Listo</button></div>`};
 let spS=/iphone|ipad/i.test(navigator.userAgent)?'ios':'and',smsP='';
 
 Object.assign(A,{
@@ -102,7 +106,7 @@ Object.assign(A,{
   smsSi:async()=>{const c=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');try{await fb.setDoc(fb.doc(fb.db,'buzones',c),{uid:yo.uid})}catch{return toast('No se pudo activar. Revisa tu conexión.')}put('ajustes',{sms:c});dlg({q:'sms'})},
   smsVer:()=>dlg({q:'sms'}),spS:v=>{spS=v;dlg({q:'sms'})},
   smsOff:async()=>{const c=S.a.sms;quitaS?.();quitaS=null;try{const s=await fb.getDocs(fb.collection(fb.db,'buzones',c,'msj')),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));b.delete(fb.doc(fb.db,'buzones',c));await b.commit()}catch{codS='';escuchaS();return toast('No se pudo desactivar. Revisa tu conexión.')}put('ajustes',{sms:null});toast('Desactivado. Los movimientos que llegaron se conservan.')},
-  smsNo:v=>{borraS(v)},smsReg:v=>{const x=sms.find(q=>q.id===v);if(!x)return;smsP=v;dlg({q:'mov'});const m=sinExtra(x.t).match(new RegExp('\\$\\s?'+VAL));if(m)$('m-a').value=esc(plata(m[1]));$('m-n').value=x.t.replace(/\s+/g,' ').slice(0,80);ajusta()},
+  smsNo:v=>{borraS(v)},smsReg:v=>{const x=sms.find(q=>q.id===v);if(!x)return;smsP=v;dlg({q:'mov'});const e=enLocal(x.t),m=e.u===null?null:e.u.match(new RegExp('\\$\\s?'+VAL));if(e.mo&&!m){$('m-mo').value=e.mo.m;$('m-a').value=String(e.mo.v).replace('.',',');$('m-mo').dispatchEvent(new Event('change',{bubbles:true}))}else if(m)$('m-a').value=esc(plata(m[1]));$('m-n').value=x.t.replace(/\s+/g,' ').slice(0,80);ajusta()},
   copT:v=>navigator.clipboard.writeText(v).then(()=>toast('Copiado.'),()=>toast('No se pudo copiar. Mantén presionado el texto para copiarlo.'))});
 const borraD=A.borraSi;A.borraSi=async()=>{if(modo==='nube'&&S.a.sms){await A.smsOff();if(S.a.sms)return}borraD()};
 const salirD=A.salir;A.salir=()=>{salirD();if(sms.length)recibeS(sms)};
