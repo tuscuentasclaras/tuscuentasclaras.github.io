@@ -41,7 +41,7 @@ const tarjetaCu=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Tu cu
 /* ---------- compras desde los avisos del banco: notificaciones o SMS ---------- */
 const urlB=c=>`${FIREBASE.rest||'https://firestore.googleapis.com'}/v1/projects/${FIREBASE.projectId}/databases/%28default%29/documents/buzones/${c}/msj`;
 const CUERPO='{"fields":{"t":{"stringValue":"{not_app_name}: {not_title} {notification}"}}}';
-const FILTRO='(?s).*([$€£¥]|S/|\\b('+MONS.join('|')+')\\b).*';
+const FILTRO='(?s).*([$€£¥]|S/|(?<![A-Za-z])('+MONS.join('|')+')(?![A-Za-z])).*';
 let codS='';
 function escuchaS(){const c=(modo==='demo'?antesDemo.docs:docs).ajustes?.sms||'';if(!sinc||c===codS)return;quitaS?.();quitaS=null;codS=c;sms=[];if(!c)return;
   quitaS=fb.onSnapshot(fb.collection(fb.db,'buzones',c,'msj'),s=>{const l=[];s.forEach(d=>l.push({id:d.id,t:String(d.data().t||'')}));recibeS(l)},()=>{codS=''})}
