@@ -9,6 +9,7 @@ on:
     paths: ['robot/**', '.github/workflows/avisos.yml']
 permissions:
   contents: read
+  issues: write # para avisar si el envío falla
   actions: write # GitHub apaga las tareas programadas tras 60 días sin cambios en el repositorio; el último paso lo evita
 concurrency: avisos
 jobs:
@@ -25,5 +26,11 @@ jobs:
           CORREO: avisos@tuscuentasclaras-ff43a.firebaseapp.com
       - if: github.event_name == 'schedule'
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/avisos.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: failure()
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=falla" --jq length)
+          [ "$n" != 0 ] || gh api "repos/$GITHUB_REPOSITORY/issues" -f title='No se enviaron los avisos de pagos' -f 'labels[]=falla' -f body="Detalle de la ejecución: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
         env:
           GH_TOKEN: ${{ github.token }}
