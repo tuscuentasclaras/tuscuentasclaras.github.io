@@ -1,17 +1,33 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{base}/documents {
-    // Cada persona solo lee y escribe lo suyo.
+    // App privada: solo guardan quien administra y los correos que autorizó.
+    function admin() { return request.auth != null && request.auth.uid == 'CHBq6FdX7uYtqIDKPti9Gi9XwGB3'; }
+    function pasa() {
+      return admin() || (request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(base)/documents/permitidos/$(request.auth.token.email.lower())));
+    }
+    match /permitidos/{correo} {
+      allow read, delete: if admin();
+      allow get: if request.auth != null && request.auth.token.email.lower() == correo;
+      allow create, update: if admin() && request.resource.data.keys().hasOnly(['t']) && request.resource.data.t is number;
+    }
+    // Nombre y correo de quien administra: lo ven las personas autorizadas al dar su autorización de datos.
+    match /casa/contacto {
+      allow get: if pasa();
+      allow write: if admin();
+    }
+    // Cada persona solo lee y escribe lo suyo. Quien ya no está autorizado puede ver y borrar lo que dejó, pero no guardar.
     match /usuarios/{uid}/docs/{id} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
+      allow create, update: if pasa() && request.auth.uid == uid
         && id.matches('ajustes|plan|mov-[0-9]{4}-[0-9]{2}');
     }
     // Notificaciones de pagos: cada quien maneja las suyas; el proceso diario solo lee esta colección y anota qué día envió.
     match /avisos/{uid} {
       function robot() { return request.auth != null && request.auth.uid == 'FS9DYFEMUwWxWRLOjfdvXcbZuOC2'; }
       allow read, delete: if request.auth != null && request.auth.uid == uid;
-      allow create, update: if request.auth != null && request.auth.uid == uid
+      allow create, update: if pasa() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['l', 's', 'z', 'u'])
         && request.resource.data.get('l', '') is string && request.resource.data.get('l', '').size() < 40000
         && request.resource.data.get('z', '') is string && request.resource.data.get('z', '').size() < 60
@@ -26,7 +42,7 @@ service cloud.firestore {
           && get(/databases/$(base)/documents/buzones/$(codigo)).data.uid == request.auth.uid;
       }
       allow get, delete: if request.auth != null && resource.data.uid == request.auth.uid;
-      allow create: if request.auth != null && codigo.matches('[a-f0-9]{48}')
+      allow create: if pasa() && codigo.matches('[a-f0-9]{48}')
         && request.resource.data.keys().hasOnly(['uid'])
         && request.resource.data.uid == request.auth.uid;
       match /msj/{id} {

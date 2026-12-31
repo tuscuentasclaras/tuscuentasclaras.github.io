@@ -1,14 +1,11 @@
 'use strict';
 /* Cuenta opcional: guarda los mismos documentos en Firestore y los refleja en todos los equipos. */
 const LC='cuentas-claras-cuenta',LA='cuentas-claras-auto';
-let autP=null;
-const CASILLA=()=>`<label class="ck2" style="margin:0 0 14px"><input type="checkbox" id="cu-a"><span>Autorizo el tratamiento de mis datos personales y su almacenamiento en servidores de Google fuera de Colombia, según la <a href="privacidad.html" target="_blank" rel="noopener">política de datos</a>.</span></label>`;
-/* la autorización queda en la cuenta, con la versión de la política y la hora */
-function autoriza(){
-  if(!POLITICA||modo!=='nube'||docs.ajustes?.aut?.v===POLITICA)return;
-  if(autP){put('ajustes',{aut:{v:POLITICA,t:autP}},true);autP=null}else if(!$('dlg').open)dlg({q:'aut'});
-}
-const dlgAut=()=>`<h2>Tus datos personales</h2><p style="margin:10px 0">Para guardar tus cuentas en línea necesitamos tu autorización. Si no estás de acuerdo, puedes salir o eliminar tu cuenta en Ajustes.</p>${CASILLA()}<div class="row"><button class="pri" id="cu-s" data-do="autSi" disabled>Continuar</button><button class="sec" data-do="saleC">Salir</button></div>`;
+const PRIV=!!(FIREBASE&&typeof ADMIN==='string'&&ADMIN),esAdm=()=>PRIV&&yo?.uid===ADMIN;
+/* autorización de datos: la dan las personas autorizadas al entrar, antes de guardar nada; queda en su cuenta con la hora */
+const AUT='1';let casa=null,trasAut=null;
+const faltaAut=()=>PRIV&&!esAdm()&&docs.ajustes?.aut?.v!==AUT;
+const dlgAut=()=>`<h2>Antes de guardar tus datos</h2><p style="margin:10px 0">La app guarda tu nombre y correo de Google, tu plan, tus movimientos y, si los activas, los avisos del banco y tus próximos pagos. Se usan solo para mostrarte tus cuentas y recordarte tus pagos.</p><p style="margin:10px 0">Se guardan en servidores de Google, que pueden estar fuera de Colombia. Las demás personas no los ven. ${casa?.n?h(casa.n)+', que administra la app,':'Quien administra la app'} tiene acceso técnico a la base de datos.</p><p style="margin:10px 0">Puedes corregir y descargar tus datos, y borrarlos con "Eliminar mi cuenta" en Ajustes. Para consultas o reclamos${casa?.c?` escribe a <b>${h(casa.c)}</b>`:', habla con quien te compartió la app'}. También puedes acudir a la Superintendencia de Industria y Comercio.</p><label class="ck2" style="margin:14px 0"><input type="checkbox" id="cu-a"><span>Autorizo que la app guarde y use mis datos personales de esta forma.</span></label><div class="row"><button class="pri" id="cu-s" data-do="autSi" disabled>Continuar</button><button class="sec" data-do="saleC">Salir</button></div>`;
 /* copia semanal en este equipo, por si se borra algo o falla la cuenta: guarda las tres últimas */
 const leeA=()=>{try{const a=JSON.parse(localStorage.getItem(LA));return a?.u===yo?.uid&&Array.isArray(a?.l)?a.l:[]}catch{return[]}};
 function copiaA(n){
@@ -29,15 +26,17 @@ function subeN(n,p){const x=limpia(p);if(Object.keys(x).length)fb.setDoc(fb.doc(
 let avrA=null,autA=null;const docsA=()=>autA;
 function reemplazaN(nuevo,viejos){if(nuevo.ajustes){nuevo.ajustes.sms=codS||null;nuevo.ajustes.avr=avrA;const a=docsA();if(a)nuevo.ajustes.aut=a} /* el buzón es de la cuenta, no de la copia */
   const b=fb.writeBatch();for(const n of viejos)if(!nuevo[n])b.delete(fb.doc(colN,n));for(const n of Object.keys(nuevo))b.set(fb.doc(colN,n),copia(nuevo[n]));return b.commit().catch(e=>{fallaN(e);throw e})}
-function conectaN(u){
-  yo=u;autA=null;sinc=false;memo(LC,'1');colN=fb.collection(fb.db,'usuarios',u.uid,'docs');modo='carga';$('main').innerHTML='<h1>Abriendo tu cuenta</h1><p class="mut" id="espera">Un momento.</p>';last='';
+let quitaP=null,quitaL=null;
+function abreN(u){
+  autA=null;sinc=false;memo(LC,'1');colN=fb.collection(fb.db,'usuarios',u.uid,'docs');modo='carga';$('main').innerHTML='<h1>Abriendo tu cuenta</h1><p class="mut" id="espera">Un momento.</p>';last='';
   const lento=setTimeout(()=>{if($('espera'))$('espera').textContent='Tu cuenta está tardando en responder. Revisa tu conexión a internet.'},9000);
   quitaD?.();quitaD=fb.onSnapshot(colN,{includeMetadataChanges:true},s=>{
     const n={};s.forEach(d=>{n[d.id]=d.data()});const srv=!s.metadata.fromCache;
     if(modo==='carga'){if(!n.ajustes&&!srv)return;clearTimeout(lento);modo='nube';docs=n;per=mesM=mesP=null;pinta(true)}
     else if(modo==='demo')antesDemo.docs=n;else{docs=n;pinta()}
     autA=n.ajustes?.aut||autA;
-    if(srv&&!sinc){sinc=true;copiaA(n);concilia(n);muestraC();autoriza()}
+    if(srv&&!sinc){sinc=true;const sigue=()=>{copiaA(docs);concilia(docs);muestraC()};
+      if(!faltaAut())sigue();else{trasAut=sigue;fb.onSnapshot(fb.doc(fb.db,'casa','contacto'),s=>{casa=s.data()||null;if(trasAut&&!$('cu-a')?.checked)dlg({q:'aut'})},()=>dlg({q:'aut'}))}}
     escuchaS();
   },()=>{clearTimeout(lento);if(modo==='carga'){modo='nube';docs={}}aviso='Se perdió la conexión con tu cuenta. Recarga la página.';pinta(true)});
 }
@@ -51,8 +50,25 @@ function faltan(l,n){ /* movimientos y conceptos del plan que la cuenta no tiene
   const r={};for(const[k,d]of Object.entries(l))if(k.startsWith('mov-'))for(const[id,v]of Object.entries(d?.m||{}))if(v&&!(id in(n[k]?.m||{})))(r[k]??={m:{}}).m[id]=v;
   const ya=Object.values(n.plan?.items||{}).filter(Boolean).map(i=>i.k+sinT(i.n));for(const[id,v]of Object.entries(l.plan?.items||{}))if(v&&!(id in(n.plan?.items||{}))&&!ya.includes(v.k+sinT(v.n)))(r.plan??={items:{}}).items[id]=v;return r;
 }
-const dlgCuenta=()=>`<h2>Entrar a tu cuenta</h2><p style="margin:10px 0">Lo que registres se guarda en línea y aparece al momento en todos los equipos donde entres. Usa tu cuenta de Google; la app solo recibe tu nombre y correo.</p><p class="sm mut" style="margin-bottom:14px">Tus datos se guardan en Firebase, de Google. Ningún otro usuario puede verlos, pero quien administra la app tiene acceso técnico a la base de datos. Si prefieres que no salgan de este equipo, sigue sin cuenta.</p>${POLITICA?CASILLA():''}<p class="late sm" id="cu-e" role="alert"></p><div class="row"><button class="pri" id="cu-b" data-do="entraG" disabled>Preparando</button><button class="sec" data-do="cierra">Seguir sin cuenta</button></div>`;
+const dlgCuenta=()=>`<h2>Entrar a tu cuenta</h2><p style="margin:10px 0">Lo que registres se guarda en línea y aparece al momento en todos los equipos donde entres. Usa tu cuenta de Google; la app solo recibe tu nombre y correo.</p><p class="sm mut" style="margin-bottom:14px">Tus datos se guardan en Firebase, de Google. Ningún otro usuario puede verlos, pero quien administra la app tiene acceso técnico a la base de datos.${PRIV?'':' Si prefieres que no salgan de este equipo, sigue sin cuenta.'}</p><p class="late sm" id="cu-e" role="alert"></p><div class="row"><button class="pri" id="cu-b" data-do="entraG" disabled>Preparando</button><button class="sec" data-do="cierra">${PRIV?'Cancelar':'Seguir sin cuenta'}</button></div>`;
 const dlgUne=()=>{const f=faltan(leerL()||{},docs),m=Object.entries(f).filter(x=>x[0]!=='plan').reduce((s,x)=>s+Object.keys(x[1].m).length,0),i=Object.keys(f.plan?.items||{}).length;return`<h2>Este equipo tiene datos que no están en tu cuenta</h2><p style="margin:10px 0 18px">Movimientos: ${m}. Conceptos del plan: ${i}. ¿Los agregas a tu cuenta?</p><div class="row"><button class="pri" data-do="uneSi">Agregarlos</button><button class="sec" data-do="uneNo">Descartarlos</button></div>`};
+const COR=/^[^\s@\/]+@[^\s@\/]+\.[a-z]{2,}$/i;
+let perm=null,permMal='';
+const tarjetaP=()=>!esAdm()||modo!=='nube'?'':`<section class="card"><h2>Personas autorizadas</h2><p style="margin:8px 0 14px">Solo tú y estas personas pueden usar la app. Nadie ve los datos de los demás. Esta sección la ves solo tú.</p>${permMal?`<p class="late sm">${h(permMal)}</p>`:!perm?'<p class="mut">Buscando la lista.</p>':`<ul class="list">${perm.map(c=>`<li><span class="grow" style="overflow-wrap:anywhere">${h(c)}</span><button class="lnk" data-do="permX" data-v="${h(c)}">Quitar</button></li>`).join('')}</ul>${perm.length?'':'<p class="mut sm">Por ahora solo tú.</p>'}<form data-f="perm" class="fields"><label>Correo de Google de la persona<input id="pe-c" type="email" autocomplete="off" autocapitalize="none" maxlength="120" required></label><button class="sec">Autorizar</button></form><p class="sm mut" style="margin-top:10px">Al entrar verán tu nombre y tu correo como contacto.</p>`}</section>`;
+function escuchaP(){quitaL?.();quitaL=fb.onSnapshot(fb.collection(fb.db,'permitidos'),s=>{perm=s.docs.map(d=>d.id).sort();permMal='';pinta()},()=>{permMal='Faltan las reglas nuevas en Firebase.';pinta()})}
+/* sin permiso: no se abre nada, pero la persona puede llevarse o borrar lo que tenga */
+const pantalla=(t,x)=>{modo='carga';last='';$('fab').hidden=$('b-aj').hidden=$('nav').hidden=true;$('main').innerHTML=`<div class="wel"><h1>${t}</h1>${x}</div>`};
+const entrada=()=>pantalla('Cuentas claras',`<p style="margin-top:10px">Tu plan por quincena, tus fechas de pago y en qué se te va la plata. Es una app privada: entra con el correo de Google que te autorizaron.</p><div class="row" style="margin-top:18px"><button class="pri" data-do="cuenta">Entrar con Google</button>${leerL()?'<button class="sec" data-do="bajaL">Descargar lo guardado en este equipo</button>':''}</div>`);
+function bloquea(){quitaD?.();quitaS?.();quitaD=quitaS=null;codS='';sinc=false;if(abierto)cierra();
+  pantalla('No tienes acceso',`<p style="margin-top:10px;overflow-wrap:anywhere">Entraste como <b>${h(yo.email||'')}</b>. Esta app es privada. Pídele a quien te la compartió que autorice ese correo. Cuando lo haga, se abre sola.</p><div class="row" style="margin-top:18px"><button class="pri" data-do="saleC">Entrar con otro correo</button><button class="sec" data-do="bajaC">Descargar mis datos</button><button class="lnk" data-do="elim">Eliminar mi cuenta</button></div>`)}
+function conectaN(u){
+  yo=u;quitaP?.();quitaP=null;if(!PRIV||esAdm()){abreN(u);if(esAdm())escuchaP();return}
+  memo(LC,'1');colN=fb.collection(fb.db,'usuarios',u.uid,'docs');pantalla('Abriendo tu cuenta','<p class="mut" id="espera">Un momento.</p>');let ab=false;
+  const lento=setTimeout(()=>{if($('espera'))$('espera').textContent='Tu cuenta está tardando en responder. Revisa tu conexión a internet.'},9000);
+  quitaP=fb.onSnapshot(fb.doc(fb.db,'permitidos',(u.email||'-').toLowerCase()),{includeMetadataChanges:true},s=>{
+    if(s.exists()){clearTimeout(lento);if(!ab){ab=true;abreN(u)}}else if(!s.metadata.fromCache){clearTimeout(lento);ab=false;bloquea()}
+  },()=>{clearTimeout(lento);ab=false;bloquea()});
+}
 const tarjetaCu=()=>!FIREBASE||modo==='demo'?'':`<section class="card"><h2>Tu cuenta</h2>${modo==='nube'?`<p style="margin:8px 0 14px;overflow-wrap:anywhere">Entraste como ${h(yo?.email||'')}. Lo que registres aparece en todos tus equipos. Sin internet también puedes registrar, y se envía cuando vuelva la conexión.</p><div class="row"><button class="sec" data-do="saleC">Salir en este equipo</button><button class="lnk" data-do="elim">Eliminar mi cuenta</button></div>`:'<p style="margin:8px 0 14px">Entra con Google para ver lo mismo en el celular y en el PC, actualizado al momento. Es gratis y opcional.</p><button class="pri" data-do="cuenta">Entrar con Google</button>'}</section>`;
 
 /* ---------- compras desde los avisos del banco: notificaciones o SMS ---------- */
@@ -113,15 +129,20 @@ ${i?`<p>En <b>Atajos</b>, abre <b>Automatización</b> y crea una por cada fuente
 <p class="sm mut">La dirección es secreta: quien la tenga puede enviarte movimientos falsos, aunque no ver tus datos.${i?' Los pasos de iPhone todavía no se han probado en un equipo real.':' Si el banco y la billetera avisan la misma compra, se anota una sola vez.'}</p><button class="pri" data-do="cierra">Listo</button></div>`};
 let spS=/iphone|ipad/i.test(navigator.userAgent)?'ios':'and',smsP='';
 
+const autorizaP=c=>Promise.all([fb.setDoc(fb.doc(fb.db,'casa','contacto'),{n:yo.displayName||'',c:yo.email||''}),fb.setDoc(fb.doc(fb.db,'permitidos',c),{t:Date.now()})]);
+F.perm=()=>{const c=val('pe-c').trim().toLowerCase();if(!COR.test(c))return toast('Revisa el correo.');if(c===(yo.email||'').toLowerCase())return toast('Tú ya tienes acceso.');document.activeElement?.blur();$('pe-c').value='';autorizaP(c).then(()=>toast(c+' ya puede entrar.'),()=>toast('No se pudo autorizar. Revisa tu conexión.'))};
 Object.assign(A,{
-  cuenta:()=>{dlg({q:'cuenta'});abreF().then(()=>{const b=$('cu-b');if(b){b.dataset.ok='1';b.disabled=!!$('cu-a')&&!$('cu-a').checked;b.textContent='Entrar con Google'}},()=>{if($('cu-e'))$('cu-e').textContent='No hubo conexión. Revisa tu internet y vuelve a abrir esta ventana.'})},
-  entraG:()=>{if(entrando||$('cu-a')&&!$('cu-a').checked)return;entrando=true;autP=$('cu-a')?new Date().toISOString():null;$('cu-e').textContent='';fb.entra().then(r=>{cierra();if(modo==='demo'){({docs,modo}=antesDemo)}conectaN(r.user)}).catch(e=>{const c=e?.code||'';if($('cu-e')&&!/cancelled|closed/.test(c))$('cu-e').textContent=c==='auth/popup-blocked'?'El navegador bloqueó la ventana de Google. Permítela e inténtalo otra vez.':c==='auth/unauthorized-domain'?'Falta autorizar esta dirección en Firebase.':'No se pudo entrar. Revisa tu conexión e inténtalo otra vez.'}).finally(()=>{entrando=false})},
-  autSi:()=>{if(!$('cu-a')?.checked)return;autP=new Date().toISOString();cierra();autoriza()},
+  cuenta:()=>{dlg({q:'cuenta'});abreF().then(()=>{const b=$('cu-b');if(b){b.disabled=false;b.textContent='Entrar con Google'}},()=>{if($('cu-e'))$('cu-e').textContent='No hubo conexión. Revisa tu internet y vuelve a abrir esta ventana.'})},
+  entraG:()=>{if(entrando)return;entrando=true;$('cu-e').textContent='';fb.entra().then(r=>{cierra();if(modo==='demo'){({docs,modo}=antesDemo)}conectaN(r.user)}).catch(e=>{const c=e?.code||'';if($('cu-e')&&!/cancelled|closed/.test(c))$('cu-e').textContent=c==='auth/popup-blocked'?'El navegador bloqueó la ventana de Google. Permítela e inténtalo otra vez.':c==='auth/unauthorized-domain'?'Falta autorizar esta dirección en Firebase.':'No se pudo entrar. Revisa tu conexión e inténtalo otra vez.'}).finally(()=>{entrando=false})},
+  autSi:()=>{if(!$('cu-a')?.checked)return;autA={v:AUT,t:new Date().toISOString()};cierra();put('ajustes',{aut:autA},true);const f=trasAut;trasAut=null;f?.();pinta(true)},
+  permX:v=>{fb.deleteDoc(fb.doc(fb.db,'permitidos',v)).then(()=>toast(v+' ya no puede entrar.',()=>autorizaP(v)),()=>toast('No se pudo quitar. Revisa tu conexión.'))},
+  bajaL:()=>baja(`cuentas-claras-${iso(hoy())}.json`,JSON.stringify({app:'cuentas-claras',v:1,docs:leerL()||{}})),
+  bajaC:async()=>{try{const s=await fb.getDocs(colN),d={};s.forEach(x=>{d[x.id]=x.data()});if(!Object.keys(d).length)return toast('No tienes datos guardados.');baja(`cuentas-claras-${iso(hoy())}.json`,JSON.stringify({app:'cuentas-claras',v:1,docs:d}))}catch{toast('No se pudo descargar. Revisa tu conexión.')}},
   vuelve:v=>dlg({q:'vuelve',id:v}),vuelveSi:v=>{const x=leeA()[+v];cierra();if(!x)return;const a=copia(docs);last='';reemplaza(copia(x.d));toast('Copia del '+fechaL(x.f)+' cargada.',()=>reemplaza(a))},
   saleC:async()=>{toast('Guardando y saliendo.');const ok=await Promise.race([fb.listo().then(()=>1),espera(6000)]);if(!ok&&!confirm('Hay cambios que no se han enviado a tu cuenta. Si sales ahora se pierden. ¿Salir?'))return;quitaD?.();quitaS?.();memo(LC);memo(LA);await fb.sale().catch(()=>{});location.reload()},
   uneSi:()=>{const f=faltan(leerL()||{},docs);cierra();for(const[n,p]of Object.entries(f))put(n,p,true);memo(LS);pinta(true);toast('Se agregaron a tu cuenta.')},uneNo:()=>{cierra();memo(LS);toast('Quedó lo que había en tu cuenta.')},
-  elim:()=>dlg({q:'elim'}),elimSi:async()=>{cierra();toast('Eliminando tu cuenta.');try{await fb.confirma();if(hayR())await fb.deleteDoc(docR());quitaS?.();quitaS=null;const c=docs.ajustes?.sms;if(c){const s=await fb.getDocs(fb.collection(fb.db,'buzones',c,'msj')),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));await b.commit();await fb.deleteDoc(fb.doc(fb.db,'buzones',c))}
-    quitaD?.();const s=await fb.getDocs(colN),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));await b.commit();await fb.borraCuenta();olvidaIA();memo(LC);memo(LS);memo(LA);await fb.sale().catch(()=>{});location.reload()}catch(e){toast('No se pudo eliminar la cuenta. Recarga la página e inténtalo otra vez.')}},
+  elim:()=>dlg({q:'elim'}),elimSi:async()=>{cierra();toast('Eliminando tu cuenta.');try{await fb.confirma();if(hayR())await fb.deleteDoc(docR());quitaS?.();quitaS=null;let c;(await fb.getDocs(colN)).forEach(d=>{if(d.id==='ajustes')c=d.data().sms});if(c){const s=await fb.getDocs(fb.collection(fb.db,'buzones',c,'msj')),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));await b.commit();await fb.deleteDoc(fb.doc(fb.db,'buzones',c))}
+    quitaD?.();quitaP?.();const s=await fb.getDocs(colN),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));await b.commit();await fb.borraCuenta();olvidaIA();memo(LC);memo(LS);memo(LA);await fb.sale().catch(()=>{});location.reload()}catch(e){toast('No se pudo eliminar la cuenta. Recarga la página e inténtalo otra vez.')}},
   smsSi:async()=>{const c=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');try{await fb.setDoc(fb.doc(fb.db,'buzones',c),{uid:yo.uid})}catch{return toast('No se pudo activar. Revisa tu conexión.')}put('ajustes',{sms:c});dlg({q:'sms'})},
   smsVer:()=>dlg({q:'sms'}),spS:v=>{spS=v;dlg({q:'sms'})},
   smsOff:async()=>{const c=S.a.sms;quitaS?.();quitaS=null;try{const s=await fb.getDocs(fb.collection(fb.db,'buzones',c,'msj')),b=fb.writeBatch();s.forEach(d=>b.delete(d.ref));b.delete(fb.doc(fb.db,'buzones',c));await b.commit()}catch{codS='';escuchaS();return toast('No se pudo desactivar. Revisa tu conexión.')}put('ajustes',{sms:null});toast('Desactivado. Los movimientos que llegaron se conservan.')},
@@ -132,4 +153,5 @@ const salirD=A.salir;A.salir=()=>{salirD();if(sms.length)recibeS(sms)};
 const iniF=F.ini;F.ini=()=>{iniF();if(sms.length)recibeS(sms)};
 const movF=F.mov;F.mov=()=>{const p=smsP;movF();if(p&&!abierto){borraS(p);smsP=''}};
 $('dlg').addEventListener('close',()=>setTimeout(()=>{smsP=''},0));
-document.addEventListener('change',e=>{if(e.target.id!=='cu-a')return;const b=$('cu-b')||$('cu-s');b.disabled=!e.target.checked||b.id==='cu-b'&&!b.dataset.ok});
+document.addEventListener('change',e=>{if(e.target.id==='cu-a')$('cu-s').disabled=!e.target.checked});
+$('dlg').addEventListener('cancel',e=>{if(abierto?.q==='aut')e.preventDefault()});

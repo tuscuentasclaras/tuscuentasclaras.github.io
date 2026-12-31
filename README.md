@@ -1,6 +1,6 @@
 # Cuentas claras
 
-App web para controlar gastos por quincena o por mes. Funciona en el celular y en el PC, sin registro. Con una cuenta opcional de Google, los datos se sincronizan entre equipos.
+App web para controlar gastos por quincena o por mes. Funciona en el celular y en el PC, y los datos se sincronizan entre equipos con la cuenta de Google. Es privada: solo entran quien la administra (`ADMIN` en `config.js`) y los correos que autorice en Ajustes. Con `ADMIN` vacío queda abierta y se puede usar sin cuenta.
 
 ## Qué hace
 
@@ -13,8 +13,7 @@ App web para controlar gastos por quincena o por mes. Funciona en el celular y e
 
 ## Privacidad
 
-- Sin cuenta, los datos se guardan solo en el navegador. No hay analítica.
-- Con cuenta, se guardan en Firebase (Google). Las reglas de `nube/reglas.rules` impiden que un usuario vea los datos de otro. Quien administra el proyecto de Firebase tiene acceso técnico a la base de datos.
+- No hay analítica. Los datos se guardan en Firebase (Google). Las reglas de `nube/reglas.rules` impiden que un usuario vea los datos de otro y que guarde quien no está autorizado. Quien administra el proyecto de Firebase tiene acceso técnico a la base de datos.
 - Los avisos del banco que reenvía el celular se convierten en movimientos y luego se borran del buzón.
 - Cada persona puede eliminar su cuenta y sus datos en Ajustes.
 - La clave de IA se guarda sin cifrar en el navegador de cada persona, no se incluye en las copias y solo se envía al proveedor elegido.

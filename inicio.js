@@ -1,7 +1,7 @@
 'use strict';
 leeCambios();
 vista=V[location.hash.slice(1)]?location.hash.slice(1):'inicio';
-const sinCuenta=()=>{docs=leerL()||{};modo='local';pinta(true);muestraC()};
+const sinCuenta=()=>{if(PRIV)return entrada();docs=leerL()||{};modo='local';pinta(true);muestraC()};
 if(!tieneC())sinCuenta();
 else abreF().then(f=>{const q=f.alCambiar(u=>{q();if(u)conectaN(u);else{memo(LC);sinCuenta();toast('Tu sesión se cerró. Entra otra vez para ver tus datos.')}})},()=>{$('main').innerHTML='<h1>No se pudo abrir tu cuenta</h1><p style="margin-top:8px">Revisa tu conexión a internet y recarga la página.</p>'});
 /* dos pestañas abiertas: manda la última que guardó */
